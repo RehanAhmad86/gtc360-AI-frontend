@@ -122,7 +122,8 @@ export default function RfpDetailPage() {
         </div>
         {officialUrl && (
           <a href={officialUrl} target="_blank" rel="noreferrer" className="rfp-official-link">
-            Open source notice <ArrowUpRight size={15} />
+            {rfp.source === 'sam.gov' ? 'View Official SAM.gov Notice ↗' : 'Open source notice'}
+            {rfp.source !== 'sam.gov' && <ArrowUpRight size={15} />}
           </a>
         )}
       </div>
@@ -193,8 +194,10 @@ export default function RfpDetailPage() {
               <InfoRow label="Publish date" value={formatDate(rfp.publishDate)} />
               <InfoRow label="Due date" value={formatDate(rfp.dueDate)} />
               <InfoRow label="Notice type" value={rfp.noticeType || rfp.typeCode} />
-              <InfoRow label="NAICS code" value={rfp.naicsCode} />
-              <InfoRow label="Set-aside" value={rfp.setAside || rfp.setAsideCode} />
+              {rfp.source === 'sam.gov' && rfp.naicsCode && <InfoRow label="NAICS code" value={rfp.naicsCode} />}
+              {rfp.source === 'sam.gov' && (rfp.setAside || rfp.setAsideCode) && (
+                <InfoRow label="Set-aside" value={rfp.setAside || rfp.setAsideCode} />
+              )}
             </div>
           </InfoCard>
           {rfp.nigpCodes?.length > 0 && (

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export const INDUSTRY_CATEGORIES = {
   'information-technology': 'Information Technology & Software',
   'cybersecurity-and-security': 'Cybersecurity & Security',
@@ -24,6 +26,55 @@ export const INDUSTRY_CATEGORIES = {
   'parks-recreation-and-tourism': 'Parks/Recreation & Tourism',
   'equipment-and-industrial-supplies': 'Equipment & Industrial Supplies',
 };
+
+const NAICS_CATEGORY_PREFIXES = [
+  ['2382', 'electrical-plumbing-and-hvac'],
+  ['2213', 'water-wastewater-and-utilities'],
+  ['2211', 'energy-and-solar'],
+  ['2212', 'energy-and-solar'],
+  ['334', 'information-technology'],
+  ['335', 'electrical-plumbing-and-hvac'],
+  ['323', 'printing-mail-and-office-supplies'],
+  ['4244', 'food-and-catering'],
+  ['4241', 'printing-mail-and-office-supplies'],
+  ['4236', 'electrical-plumbing-and-hvac'],
+  ['423', 'equipment-and-industrial-supplies'],
+  ['311', 'food-and-catering'],
+  ['312', 'food-and-catering'],
+  ['541930', 'translation-and-interpretation'],
+  ['54162', 'environmental-and-waste'],
+  ['5411', 'legal-and-compliance'],
+  ['5412', 'auditing-finance-and-accounting'],
+  ['5413', 'architecture-and-engineering'],
+  ['5415', 'information-technology'],
+  ['5416', 'consulting-and-management'],
+  ['5418', 'marketing-branding-and-communications'],
+  ['5613', 'staffing-hr-and-recruiting'],
+  ['5616', 'cybersecurity-and-security'],
+  ['5617', 'janitorial-and-facilities'],
+  ['562', 'environmental-and-waste'],
+  ['621', 'healthcare-and-medical'],
+  ['622', 'healthcare-and-medical'],
+  ['623', 'social-and-human-services'],
+  ['624', 'social-and-human-services'],
+  ['491', 'printing-mail-and-office-supplies'],
+  ['492', 'printing-mail-and-office-supplies'],
+  ['488', 'transportation-and-fleet'],
+  ['8111', 'transportation-and-fleet'],
+  ['811', 'equipment-and-industrial-supplies'],
+  ['922', 'public-safety-and-emergency'],
+  ['23', 'construction-and-infrastructure'],
+  ['22', 'water-wastewater-and-utilities'],
+  ['48', 'transportation-and-fleet'],
+  ['49', 'transportation-and-fleet'],
+  ['61', 'education-and-training'],
+  ['62', 'healthcare-and-medical'],
+  ['71', 'parks-recreation-and-tourism'],
+  ['72', 'food-and-catering'],
+  ['31', 'equipment-and-industrial-supplies'],
+  ['32', 'equipment-and-industrial-supplies'],
+  ['33', 'equipment-and-industrial-supplies'],
+];
 
 const stateEntries = [
   ['Alabama', 'AL'], ['Alaska', 'AK'], ['Arizona', 'AZ'], ['Arkansas', 'AR'], ['California', 'CA'],
@@ -103,6 +154,54 @@ export function industryCategoryFor(slug, title = '') {
     if (keywords.some((keyword) => words.includes(keyword))) return INDUSTRY_CATEGORIES[categorySlug];
   }
   return 'General Procurement';
+}
+
+export function industryForSam(naicsCode, title = '', overview = '') {
+  const naicsDigits = String(naicsCode || '').match(/\d+/)?.[0] || '';
+  const prefixMatch = NAICS_CATEGORY_PREFIXES.find(([prefix]) => naicsDigits.startsWith(prefix));
+  if (prefixMatch) {
+    const industrySlug = prefixMatch[1];
+    return { industrySlug, industryCategory: INDUSTRY_CATEGORIES[industrySlug] };
+  }
+
+  const industryCategory = industryCategoryFor('', `${title} ${overview}`);
+  const industrySlug = Object.keys(INDUSTRY_CATEGORIES)
+    .find((slug) => INDUSTRY_CATEGORIES[slug] === industryCategory) || '';
+  return { industrySlug, industryCategory };
+}
+
+export function normalizeSolicitationNumber(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function slugifyRfpTitle(value) {
+  return String(value || 'rfp-solicitation')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120)
+    .replace(/-+$/g, '') || 'rfp-solicitation';
+}
+
+export function createUniqueRfpSlug(title, rfpId, slugOwners = new Map()) {
+  const hash = createHash('sha256').update(String(rfpId)).digest('hex');
+  const base = slugifyRfpTitle(title);
+  for (let length = 10; length <= hash.length; length += 2) {
+    const candidate = `${base}-${hash.slice(0, length)}`;
+    const owner = slugOwners.get(candidate);
+    if (!owner || owner === rfpId) {
+      slugOwners.set(candidate, rfpId);
+      return candidate;
+    }
+  }
+  const candidate = `${base}-${Buffer.from(String(rfpId)).toString('base64url')}`;
+  if (slugOwners.has(candidate) && slugOwners.get(candidate) !== rfpId) {
+    throw new Error('Could not generate a unique slug for an RFP identifier.');
+  }
+  slugOwners.set(candidate, rfpId);
+  return candidate;
 }
 
 export function parseDate(value) {

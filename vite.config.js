@@ -9,10 +9,13 @@ function localRfpApi() {
     configureServer(server) {
       const listHandlerUrl = pathToFileURL(resolve(process.cwd(), 'api', 'rfps.js')).href;
       const detailHandlerUrl = pathToFileURL(resolve(process.cwd(), 'api', 'rfps', '[slug].js')).href;
+      const cronHandlerUrl = pathToFileURL(resolve(process.cwd(), 'api', 'cron', 'sync-sam-rfps.js')).href;
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url || '/', 'http://localhost');
         const detailMatch = url.pathname.match(/^\/api\/rfps\/([^/]+)\/?$/);
-        if (url.pathname !== '/api/rfps' && !detailMatch) return next();
+        const isList = url.pathname === '/api/rfps';
+        const isCron = url.pathname === '/api/cron/sync-sam-rfps';
+        if (!isList && !detailMatch && !isCron) return next();
 
         try {
           req.query = Object.fromEntries(url.searchParams.entries());
@@ -26,9 +29,8 @@ function localRfpApi() {
             this.end(JSON.stringify(data));
             return this;
           };
-          const handler = detailMatch
-            ? (await import(detailHandlerUrl)).default
-            : (await import(listHandlerUrl)).default;
+          const handlerUrl = isCron ? cronHandlerUrl : detailMatch ? detailHandlerUrl : listHandlerUrl;
+          const handler = (await import(handlerUrl)).default;
           await handler(req, res);
         } catch (error) {
           next(error);

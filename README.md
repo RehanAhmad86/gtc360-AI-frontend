@@ -186,3 +186,12 @@ npm run import:govspend -- "C:\Users\PMLS\Downloads\wp_rfps_cache_clean.jsonl"
 
 The importer reads one JSON object per line, upserts in batches of 500, and reports the final `rfps` collection count and collection storage/index sizes.
 
+To import the initial 1,000 active SAM.gov notices, place `MONGODB_URI` and `MONGODB_DB` in the ignored `.env.local` file (or `.env`) and run:
+
+```powershell
+npm run import:sam-rfps
+```
+
+The importer reads `C:\Users\PMLS\Downloads\ContractOpportunitiesFullCSV.csv` by default, exports the selected URLs under `exports/`, and refuses to write unless the existing collection has 14,912 records and 1,000 new records are available. Pass `--feed` to read the official SAM.gov CSV feed instead, or pass a local CSV path after `--`.
+
+For production syncs, configure `MONGODB_URI`, `MONGODB_DB`, and a strong `CRON_SECRET` in the server environment. Call `GET /api/cron/sync-sam-rfps` with `Authorization: Bearer <CRON_SECRET>` from your scheduler; the endpoint reads the official feed, skips unchanged notices, and applies newer amendments. No schedule is configured by this repository.

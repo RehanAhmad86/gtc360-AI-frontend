@@ -1,43 +1,11 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
-import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import Rfp from '../api/_lib/Rfp.js';
-import { normalizeRfp } from '../api/_lib/rfpData.js';
+import { createUniqueRfpSlug, normalizeRfp } from '../api/_lib/rfpData.js';
 
 const DEFAULT_INPUT = 'C:\\Users\\PMLS\\Downloads\\wp_rfps_cache_clean.jsonl';
 const BATCH_SIZE = 500;
-
-function slugify(value) {
-  return String(value || 'rfp-solicitation')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 120)
-    .replace(/-+$/g, '') || 'rfp-solicitation';
-}
-
-function uniqueSlug(title, rfpId, slugOwners) {
-  const hash = createHash('sha256').update(rfpId).digest('hex');
-  const base = slugify(title);
-  for (let length = 10; length <= hash.length; length += 2) {
-    const candidate = `${base}-${hash.slice(0, length)}`;
-    const owner = slugOwners.get(candidate);
-    if (!owner || owner === rfpId) {
-      slugOwners.set(candidate, rfpId);
-      return candidate;
-    }
-  }
-  const encodedId = Buffer.from(rfpId).toString('base64url');
-  const candidate = `${base}-${encodedId}`;
-  if (slugOwners.has(candidate) && slugOwners.get(candidate) !== rfpId) {
-    throw new Error('Could not generate a unique slug for an RFP identifier.');
-  }
-  slugOwners.set(candidate, rfpId);
-  return candidate;
-}
 
 function safeError(error) {
   return String(error?.message || error || 'Unknown error')
@@ -85,7 +53,7 @@ async function main() {
     const rfpId = String(raw.rfp_id || raw.rfpId || raw.NoticeId || raw.noticeId || '').trim();
     const title = String(raw.title || raw.Title || '').trim();
     if (!rfpId || !title) throw new Error(`Missing rfp_id/NoticeId or title on line ${lineNumber}.`);
-    const slug = uniqueSlug(title, rfpId, slugOwners);
+    const slug = createUniqueRfpSlug(title, rfpId, slugOwners);
     const record = normalizeRfp(raw, slug);
     const now = new Date();
     operations.push({
