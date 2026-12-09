@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Sliders, User, LogOut, Lock, History, Compass, Layers, Sparkles } from 'lucide-react';
+import { Sliders, User, LogOut, Lock, History, Compass, Layers, Sparkles, FileSearch } from 'lucide-react';
 import { authAPI } from '../../services/api';
 
 export default function Navbar({
@@ -152,6 +152,43 @@ export default function Navbar({
               >
                 <Compass size={14} style={{ color: location.pathname === '/grants' ? 'var(--brass-light)' : 'rgba(255, 255, 255, 0.65)' }} />
                 <span>Grants</span>
+              </button>
+
+              {/* RFPs Link */}
+              <button
+                type="button"
+                onClick={() => navigate('/rfps')}
+                title="Explore government bids and RFPs"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: location.pathname.startsWith('/rfps') ? 'rgba(255, 255, 255, 0.14)' : 'transparent',
+                  border: location.pathname.startsWith('/rfps') ? '1px solid rgba(196, 162, 101, 0.4)' : '1px solid transparent',
+                  color: location.pathname.startsWith('/rfps') ? '#FFFFFF' : 'rgba(255, 255, 255, 0.75)',
+                  borderRadius: '8px',
+                  padding: '7px 12px',
+                  fontSize: '13px',
+                  fontWeight: location.pathname.startsWith('/rfps') ? '600' : '500',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+                onMouseOver={(e) => {
+                  if (!location.pathname.startsWith('/rfps')) {
+                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
+                    e.currentTarget.style.color = '#FFFFFF';
+                  }
+                }}
+                onMouseOut={(e) => {
+                  if (!location.pathname.startsWith('/rfps')) {
+                    e.currentTarget.style.background = 'transparent';
+                    e.currentTarget.style.color = 'rgba(255, 255, 255, 0.75)';
+                  }
+                }}
+              >
+                <FileSearch size={14} style={{ color: location.pathname.startsWith('/rfps') ? 'var(--brass-light)' : 'rgba(255, 255, 255, 0.65)' }} />
+                <span>RFPs</span>
               </button>
 
               {/* Pricing Link */}

@@ -9,6 +9,8 @@ import PreferencesPage from './pages/PreferencesPage';
 import DashboardPage from './pages/DashboardPage';
 import HomePage from './pages/HomePage';
 import PricingPage from './pages/PricingPage';
+import RfpsPage from './pages/RfpsPage';
+import RfpDetailPage from './pages/RfpDetailPage';
 import ScrollToTop from './components/common/ScrollToTop';
 import { authAPI, matchingAPI, systemAPI } from './services/api';
 
@@ -172,6 +174,8 @@ export default function App() {
             />
           }
         />
+        <Route path="/rfps" element={<RfpsPage />} />
+        <Route path="/rfps/:slug" element={<RfpDetailPage />} />
         <Route
           path="/dashboard"
           element={

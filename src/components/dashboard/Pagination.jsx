@@ -8,6 +8,7 @@ export default function Pagination({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [25, 50, 100],
+  itemLabel = 'opportunities',
 }) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
@@ -76,7 +77,7 @@ export default function Pagination({
           <strong style={{ color: 'var(--navy)', fontWeight: '700' }}>
             {totalItems.toLocaleString()}
           </strong>{' '}
-          opportunities
+          {itemLabel}
         </span>
 
         {/* Page Size Dropdown */}

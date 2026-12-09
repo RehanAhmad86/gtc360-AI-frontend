@@ -173,3 +173,16 @@ npm run dev
 npm run build
 ```
 
+## Government RFPs
+
+The `/rfps` listing and `/rfps/:slug` detail pages use the Vercel serverless functions in `api/`, backed by the `rfps` collection in MongoDB. Configure `MONGODB_URI` and `MONGODB_DB` (`gtc3608686` for the current database) as server-side environment variables in Vercel; do not use `VITE_` for database credentials.
+The Vite development server exposes those same handlers locally when `MONGODB_URI` and `MONGODB_DB` are set in its environment.
+
+To stream-import the cleaned GovSpend JSONL file, set those variables in your local shell and run:
+
+```powershell
+npm run import:govspend -- "C:\Users\PMLS\Downloads\wp_rfps_cache_clean.jsonl"
+```
+
+The importer reads one JSON object per line, upserts in batches of 500, and reports the final `rfps` collection count and collection storage/index sizes.
+
