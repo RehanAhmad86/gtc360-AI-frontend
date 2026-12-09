@@ -10,20 +10,9 @@ export default function Navbar({
   onSyncGrants,
   isSyncing,
   systemStatus,
-  hasSavedPreferences,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-
-  const hasPreferences = Boolean(
-    hasSavedPreferences ?? (
-      user && user.preferences && (
-        (user.preferences.targetCategories && user.preferences.targetCategories.length > 0) ||
-        (user.preferences.targetAgencies && user.preferences.targetAgencies.length > 0) ||
-        (user.preferences.customKeywords && user.preferences.customKeywords.trim().length > 0)
-      )
-    )
-  );
 
   // Don't show full navbar on auth pages
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
@@ -334,18 +323,6 @@ export default function Navbar({
                 <Sliders size={13} style={{ color: 'var(--brass-light)' }} />
               )}
               <span>Funding Profile</span>
-              {user && hasPreferences && user?.preferences?.targetCategories?.length > 0 && (
-                <span style={{
-                  background: 'var(--brass)',
-                  color: '#FFFFFF',
-                  fontSize: '10.5px',
-                  fontWeight: '700',
-                  padding: '1px 6px',
-                  borderRadius: '9999px',
-                }}>
-                  {user.preferences.targetCategories.length}
-                </span>
-              )}
             </button>
 
             {/* Subtle Divider */}

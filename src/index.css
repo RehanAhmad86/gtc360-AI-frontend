@@ -1546,6 +1546,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 24px;
+  scroll-margin-top: 108px;
 }
 
 .pref-guest-banner {

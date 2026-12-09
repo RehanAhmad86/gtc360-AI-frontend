@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Check, Plus, Sliders, Building, MapPin, Tag, Search,
   Shield, RotateCcw, AlertCircle, ArrowRight, ArrowLeft, X,
-  Sparkles, CheckCircle2, Bell, Mail, Briefcase
+  Sparkles, CheckCircle2, Bell, Briefcase
 } from 'lucide-react';
-import { userAPI, notificationsAPI } from '../services/api';
+import { userAPI } from '../services/api';
 
 export const CATEGORIES_LOOKUP = [
   { id: 'agriculture-farming', name: 'Agriculture & Farming' },
@@ -147,6 +147,7 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
   };
 
   const currentPreferences = getInitialPreferences();
+  const prefCanvasRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('categories');
   const [opportunityTypes, setOpportunityTypes] = useState(
@@ -172,8 +173,14 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
   );
   const [loading, setLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [testAlertLoading, setTestAlertLoading] = useState(false);
-  const [testAlertFeedback, setTestAlertFeedback] = useState(null);
+
+  const activateTab = (tabKey) => {
+    setActiveTab(tabKey);
+    setFilterQuery('');
+    window.requestAnimationFrame(() => {
+      prefCanvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const grantsEnabled = opportunityTypes.includes('grants');
   const rfpsEnabled = opportunityTypes.includes('rfps');
@@ -278,12 +285,12 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
       setCustomKeyword('');
       setFilterQuery('');
       setEmailNotificationsEnabled(true);
-      setTestAlertFeedback(null);
     }
   };
 
   const handleSave = async () => {
     setLoading(true);
+    setSaveSuccess(false);
     try {
       const prefs = buildPreferencesPayload();
       let updatedUser = null;
@@ -299,9 +306,6 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
       }
 
       setSaveSuccess(true);
-      setTimeout(() => {
-        navigate('/', { replace: true });
-      }, 500);
     } catch (err) {
       console.error('Failed to save preferences:', err);
       if (err?.response?.status === 401) {
@@ -315,38 +319,6 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
       alert(err?.response?.data?.detail || 'Failed to save preferences. Please try again.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSendTestAlert = async () => {
-    if (!user) return;
-    setTestAlertLoading(true);
-    setTestAlertFeedback(null);
-    try {
-      const prefs = buildPreferencesPayload();
-      const updatedUser = await userAPI.updatePreferences(prefs);
-      if (onPreferencesSaved) {
-        onPreferencesSaved(prefs, updatedUser);
-      }
-      const res = await notificationsAPI.sendTestAlert();
-      if (res?.status === 'sent' && res?.delivery?.success) {
-        setTestAlertFeedback({
-          ok: true,
-          text: `Test email sent to ${res.recipient} (${res.grants_count || 0} grants, ${res.rfps_count || 0} RFPs).`,
-        });
-      } else {
-        setTestAlertFeedback({
-          ok: false,
-          text: res?.delivery?.message || res?.message || 'Test alert could not be delivered.',
-        });
-      }
-    } catch (err) {
-      setTestAlertFeedback({
-        ok: false,
-        text: err.response?.data?.detail || 'Failed to send test alert.',
-      });
-    } finally {
-      setTestAlertLoading(false);
     }
   };
 
@@ -566,8 +538,8 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
               className="pref-metric-card"
               role="button"
               tabIndex={0}
-              onClick={() => setActiveTab('notifications')}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveTab('notifications'); }}
+              onClick={() => activateTab('notifications')}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') activateTab('notifications'); }}
               style={{ cursor: 'pointer' }}
               title="Click to configure email alerts & notification preferences"
             >
@@ -609,10 +581,7 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
                     <button
                       key={tab.key}
                       type="button"
-                      onClick={() => {
-                        setActiveTab(tab.key);
-                        setFilterQuery('');
-                      }}
+                      onClick={() => activateTab(tab.key)}
                       className={`pref-nav-button ${isActive ? 'active' : ''}`}
                     >
                       <div className="pref-nav-btn-left">
@@ -699,7 +668,7 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
           </aside>
 
           {/* Right Column: Main Content Canvas */}
-          <div className="pref-canvas">
+          <div className="pref-canvas" ref={prefCanvasRef}>
             {!user && (
               <div className="pref-guest-banner">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#B45309', fontSize: '13px' }}>
@@ -1359,64 +1328,6 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
                   </div>
                 </div>
 
-                {/* Profile Alignment Details & Test Alert */}
-                <div
-                  style={{
-                    background: 'var(--mist)',
-                    border: '1px solid var(--line)',
-                    borderRadius: '10px',
-                    padding: '20px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--navy)' }}>
-                      How Notifications Match Your Organization
-                    </div>
-                    {user && (
-                      <button
-                        type="button"
-                        onClick={handleSendTestAlert}
-                        disabled={testAlertLoading}
-                        className="pref-btn-secondary"
-                        style={{ padding: '7px 14px', fontSize: '12.5px' }}
-                      >
-                        <Mail size={14} />
-                        <span>{testAlertLoading ? 'Sending Test Alert...' : 'Send Test Email Alert'}</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {testAlertFeedback && (
-                    <div
-                      style={{
-                        marginBottom: '12px',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        fontSize: '12.5px',
-                        background: testAlertFeedback.ok ? '#ECFDF5' : '#FEF2F2',
-                        color: testAlertFeedback.ok ? '#065F46' : '#991B1B',
-                        border: `1px solid ${testAlertFeedback.ok ? '#A7F3D0' : '#FECACA'}`,
-                      }}
-                    >
-                      {testAlertFeedback.text}
-                    </div>
-                  )}
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', fontSize: '12.5px', color: 'var(--muted)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <CheckCircle2 size={15} style={{ color: 'var(--brass)', flexShrink: 0 }} />
-                      <span>Scope: <strong>{scopeLabel}</strong></span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <CheckCircle2 size={15} style={{ color: 'var(--brass)', flexShrink: 0 }} />
-                      <span><strong>{selectedCategories.length}</strong> Grant topics &amp; <strong>{selectedRfpIndustries.length}</strong> RFP industries</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <CheckCircle2 size={15} style={{ color: 'var(--brass)', flexShrink: 0 }} />
-                      <span><strong>{selectedStates.length || 'All'}</strong> Target states · <strong>{selectedAgencies.length + selectedRfpAgencyTypes.length}</strong> Funder filters</span>
-                    </div>
-                  </div>
-                </div>
               </section>
             )}
           </div>
