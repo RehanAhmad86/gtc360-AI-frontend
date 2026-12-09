@@ -101,7 +101,10 @@ export default function App() {
   const hasSavedPreferences = Boolean(
     isUserAuthenticated && (
       (activeCategories && activeCategories.length > 0) ||
+      (currentPreferences?.targetRfpIndustries && currentPreferences.targetRfpIndustries.length > 0) ||
       (activeAgencies && activeAgencies.length > 0) ||
+      (currentPreferences?.targetRfpAgencyTypes && currentPreferences.targetRfpAgencyTypes.length > 0) ||
+      (currentPreferences?.targetStates && currentPreferences.targetStates.length > 0) ||
       (currentPreferences?.customKeywords && currentPreferences.customKeywords.trim().length > 0)
     )
   );

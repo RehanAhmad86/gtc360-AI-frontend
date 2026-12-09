@@ -28,21 +28,31 @@ export default function SignupPage({ onAuthSuccess }) {
     setLoading(true);
 
     try {
+      let initialOpportunityTypes = ['grants', 'rfps'];
       let initialCategories = [];
+      let initialRfpIndustries = [];
       let initialAgencies = [];
-      let initialMinAward = 0;
-      let initialMaxAward = 0;
+      let initialRfpAgencyTypes = [];
+      let initialStates = [];
       let customKeywords = '';
+      let emailNotificationsEnabled = true;
 
       try {
         const guestPrefsStr = localStorage.getItem('gtc360_guest_preferences');
         if (guestPrefsStr) {
           const guestPrefs = JSON.parse(guestPrefsStr);
+          if (Array.isArray(guestPrefs.opportunityTypes) && guestPrefs.opportunityTypes.length > 0) {
+            initialOpportunityTypes = guestPrefs.opportunityTypes;
+          }
           if (guestPrefs.targetCategories) initialCategories = guestPrefs.targetCategories;
+          if (guestPrefs.targetRfpIndustries) initialRfpIndustries = guestPrefs.targetRfpIndustries;
           if (guestPrefs.targetAgencies) initialAgencies = guestPrefs.targetAgencies;
-          if (guestPrefs.minAward) initialMinAward = Number(guestPrefs.minAward) || 0;
-          if (guestPrefs.maxAward) initialMaxAward = Number(guestPrefs.maxAward) || 0;
+          if (guestPrefs.targetRfpAgencyTypes) initialRfpAgencyTypes = guestPrefs.targetRfpAgencyTypes;
+          if (guestPrefs.targetStates) initialStates = guestPrefs.targetStates;
           if (guestPrefs.customKeywords) customKeywords = guestPrefs.customKeywords;
+          if (typeof guestPrefs.emailNotificationsEnabled === 'boolean') {
+            emailNotificationsEnabled = guestPrefs.emailNotificationsEnabled;
+          }
         }
       } catch {}
 
@@ -50,23 +60,17 @@ export default function SignupPage({ onAuthSuccess }) {
         email,
         password,
         organizationType,
+        opportunityTypes: initialOpportunityTypes,
         targetCategories: initialCategories,
+        targetRfpIndustries: initialRfpIndustries,
         targetAgencies: initialAgencies,
+        targetRfpAgencyTypes: initialRfpAgencyTypes,
+        targetStates: initialStates,
+        customKeywords,
+        emailNotificationsEnabled,
       });
 
-      let finalUser = data.user;
-      if (initialMinAward > 0 || initialMaxAward > 0 || customKeywords) {
-        try {
-          const updated = await userAPI.updatePreferences({
-            targetCategories: initialCategories,
-            targetAgencies: initialAgencies,
-            minAward: initialMinAward,
-            maxAward: initialMaxAward,
-            customKeywords,
-          });
-          if (updated) finalUser = updated;
-        } catch {}
-      }
+      const finalUser = data.user;
 
       if (onAuthSuccess) onAuthSuccess(finalUser);
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { parse } from 'csv-parse';
 import iconv from 'iconv-lite';
 import Rfp from './Rfp.js';
@@ -121,11 +122,15 @@ async function* readSamRows({ csvPath, useFeed }) {
     trim: true,
   });
 
-  source.on('error', (error) => parser.destroy(error));
-  decoder.on('error', (error) => parser.destroy(error));
-  source.pipe(decoder).pipe(parser);
-
-  for await (const row of parser) yield row;
+  const pipelinePromise = pipeline(source, decoder, parser);
+  pipelinePromise.catch(() => {});
+  try {
+    for await (const row of parser) yield row;
+    await pipelinePromise;
+  } catch (error) {
+    await pipelinePromise.catch(() => {});
+    throw error;
+  }
 }
 
 async function loadExistingRecords(RfpModel) {

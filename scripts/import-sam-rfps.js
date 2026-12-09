@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import mongoose from 'mongoose';
 import { syncSamRfps } from '../api/_lib/samSync.js';
 
 const expectedBefore = 14912;
 const expectedInserted = 1000;
 const publicBaseUrl = process.env.RFP_PUBLIC_BASE_URL || 'https://grantsignal.gtc360.com/rfps';
 const useFeed = process.argv.includes('--feed');
-const pathArgument = process.argv.find((argument) => argument !== '--feed' && !argument.startsWith('--'));
+const pathArgument = process.argv.slice(2).find((argument) => argument !== '--feed' && !argument.startsWith('--'));
 const csvPath = pathArgument || process.env.SAM_CSV_PATH;
 
 function csvEscape(value) {
@@ -72,4 +73,6 @@ try {
 } catch (error) {
   console.error('SAM.gov import failed:', safeErrorMessage(error));
   process.exitCode = 1;
+} finally {
+  await mongoose.disconnect();
 }

@@ -3,73 +3,24 @@ import {
   X,
   Check,
   Plus,
-  Sliders,
   Building,
-  DollarSign,
   Tag,
   Search,
-  Shield,
   RotateCcw,
   AlertCircle,
   Bell,
-  Mail,
+  Sliders,
 } from 'lucide-react';
 import { userAPI, authAPI } from '../../services/api';
+import {
+  CATEGORIES_LOOKUP,
+  RFP_INDUSTRIES_LOOKUP,
+  AGENCIES_LOOKUP,
+  RFP_AGENCY_TYPES,
+  US_STATES_LOOKUP,
+} from '../../pages/PreferencesPage';
 
-export const CATEGORIES_LOOKUP = [
-  { id: 'agriculture-farming', name: 'Agriculture & Farming' },
-  { id: 'performing-arts-culture', name: 'Performing Arts & Culture' },
-  { id: 'small-business', name: 'Small Business' },
-  { id: 'community-services-economic-development-municipal', name: 'Community Services & Municipal' },
-  { id: 'consumer-protection', name: 'Consumer Protection' },
-  { id: 'disaster-relief-ems-homeland-security', name: 'Disaster Relief & EMS' },
-  { id: 'education-services', name: 'Education Services' },
-  { id: 'employment-labor-and-training', name: 'Employment & Training' },
-  { id: 'energy', name: 'Energy' },
-  { id: 'environment', name: 'Environment' },
-  { id: 'food-and-nutrition', name: 'Food and Nutrition' },
-  { id: 'health', name: 'Health' },
-  { id: 'housing', name: 'Housing' },
-  { id: 'humanities', name: 'Humanities' },
-  { id: 'income-security-and-social-services', name: 'Income Security & Social Services' },
-  { id: 'information-and-statistics', name: 'Information and Statistics' },
-  { id: 'infrastructure-investment-and-jobs-act', name: 'Infrastructure - IIJA' },
-  { id: 'law-justice-and-legal-services', name: 'Law, Justice & Legal Services' },
-  { id: 'natural-resources', name: 'Natural Resources' },
-  { id: 'opportunity-zone-benefits', name: 'Opportunity Zone Benefits' },
-  { id: 'regional-development', name: 'Regional Development' },
-  { id: 'science-and-technology', name: 'Science and Technology' },
-  { id: 'transportation', name: 'Transportation' },
-];
-
-export const AGENCIES_LOOKUP = [
-  { id: 'ca-state', code: 'CA-STATE', name: 'State Departments & Programs', jurisdiction: 'State' },
-  { id: 'denali', code: 'DENALI', name: 'Denali Commission', jurisdiction: 'Federal' },
-  { id: 'usda', code: 'USDA', name: 'Department of Agriculture - USDA', jurisdiction: 'Federal' },
-  { id: 'doc', code: 'DOC', name: 'Department of Commerce - DOC / NOAA / NIST / EDA', jurisdiction: 'Federal' },
-  { id: 'dod', code: 'DOD', name: 'Department of Defense - DOD / Army / Navy / Air Force / DARPA', jurisdiction: 'Federal' },
-  { id: 'ed', code: 'ED', name: 'Department of Education - ED', jurisdiction: 'Federal' },
-  { id: 'doe', code: 'DOE', name: 'Department of Energy - DOE', jurisdiction: 'Federal' },
-  { id: 'doe-sc', code: 'DOE-SC', name: 'Department of Energy — Office of Science', jurisdiction: 'Federal' },
-  { id: 'hhs', code: 'HHS', name: 'Department of Health and Human Services - HHS / NIH / CDC / FDA', jurisdiction: 'Federal' },
-  { id: 'dhs', code: 'DHS', name: 'Department of Homeland Security - DHS / FEMA', jurisdiction: 'Federal' },
-  { id: 'hud', code: 'HUD', name: 'Department of Housing and Urban Development - HUD', jurisdiction: 'Federal' },
-  { id: 'doj', code: 'DOJ', name: 'Department of Justice - DOJ / BJA / OJP', jurisdiction: 'Federal' },
-  { id: 'dol', code: 'DOL', name: 'Department of Labor - DOL / ETA / OSHA', jurisdiction: 'Federal' },
-  { id: 'state', code: 'DOS', name: 'Department of State - DOS', jurisdiction: 'Federal' },
-  { id: 'doi', code: 'DOI', name: 'Department of the Interior - DOI / USGS / Fish & Wildlife', jurisdiction: 'Federal' },
-  { id: 'treasury', code: 'TREAS', name: 'Department of the Treasury - TREAS / IRS', jurisdiction: 'Federal' },
-  { id: 'dot', code: 'DOT', name: 'Department of Transportation - DOT / FAA / FHWA / FTA', jurisdiction: 'Federal' },
-  { id: 'va', code: 'VA', name: 'Department of Veterans Affairs - VA', jurisdiction: 'Federal' },
-  { id: 'epa', code: 'EPA', name: 'Environmental Protection Agency - EPA', jurisdiction: 'Federal' },
-  { id: 'imls', code: 'IMLS', name: 'Institute of Museum and Library Services - IMLS', jurisdiction: 'Federal' },
-  { id: 'mcc', code: 'MCC', name: 'Millennium Challenge Corporation - MCC', jurisdiction: 'Federal' },
-  { id: 'nasa', code: 'NASA', name: 'National Aeronautics and Space Administration - NASA', jurisdiction: 'Federal' },
-  { id: 'nara', code: 'NARA', name: 'National Archives and Records Administration - NARA', jurisdiction: 'Federal' },
-  { id: 'neh', code: 'NEH', name: 'National Endowment for the Humanities - NEH', jurisdiction: 'Federal' },
-  { id: 'ondcp', code: 'ONDCP', name: 'Office of National Drug Control Policy - ONDCP', jurisdiction: 'Federal' },
-  { id: 'nsf', code: 'NSF', name: 'U.S. National Science Foundation - NSF', jurisdiction: 'Federal' },
-];
+export { CATEGORIES_LOOKUP, AGENCIES_LOOKUP };
 
 const ORG_TYPES = [
   { id: 'higher_ed', name: 'Higher Education Institution (University / College)' },
@@ -80,16 +31,19 @@ const ORG_TYPES = [
   { id: 'healthcare', name: 'Public Health / Healthcare Hospital System' },
 ];
 
-const AWARD_MIN_PRESETS = [0, 50000, 100000, 250000, 500000, 1000000];
-const AWARD_MAX_PRESETS = [100000, 250000, 500000, 1000000, 5000000, 10000000, 0];
-
 export default function PreferencesModal({ isOpen, onClose, currentPreferences, user, onOpenAuth, onSave }) {
-  const [activeTab, setActiveTab] = useState('categories'); // 'categories' | 'agencies' | 'awards' | 'notifications'
+  const [activeTab, setActiveTab] = useState('categories'); // 'categories' | 'agencies' | 'org' | 'notifications'
+  const [opportunityTypes, setOpportunityTypes] = useState(
+    Array.isArray(currentPreferences?.opportunityTypes) && currentPreferences.opportunityTypes.length > 0
+      ? currentPreferences.opportunityTypes
+      : ['grants', 'rfps']
+  );
   const [selectedCategories, setSelectedCategories] = useState(currentPreferences?.targetCategories || []);
+  const [selectedRfpIndustries, setSelectedRfpIndustries] = useState(currentPreferences?.targetRfpIndustries || []);
   const [selectedAgencies, setSelectedAgencies] = useState(currentPreferences?.targetAgencies || []);
+  const [selectedRfpAgencyTypes, setSelectedRfpAgencyTypes] = useState(currentPreferences?.targetRfpAgencyTypes || []);
+  const [selectedStates, setSelectedStates] = useState(currentPreferences?.targetStates || []);
   const [selectedOrgType, setSelectedOrgType] = useState(currentPreferences?.organizationType || '');
-  const [minAward, setMinAward] = useState(currentPreferences?.minAward || 0);
-  const [maxAward, setMaxAward] = useState(currentPreferences?.maxAward || 0);
   const [customKeyword, setCustomKeyword] = useState(currentPreferences?.customKeywords || '');
   const [filterQuery, setFilterQuery] = useState('');
   const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(
@@ -99,14 +53,19 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
   );
   const [loading, setLoading] = useState(false);
 
-  // Sync state whenever modal opens or preferences change
   useEffect(() => {
     if (isOpen) {
+      setOpportunityTypes(
+        Array.isArray(currentPreferences?.opportunityTypes) && currentPreferences.opportunityTypes.length > 0
+          ? currentPreferences.opportunityTypes
+          : ['grants', 'rfps']
+      );
       setSelectedCategories(currentPreferences?.targetCategories || []);
+      setSelectedRfpIndustries(currentPreferences?.targetRfpIndustries || []);
       setSelectedAgencies(currentPreferences?.targetAgencies || []);
+      setSelectedRfpAgencyTypes(currentPreferences?.targetRfpAgencyTypes || []);
+      setSelectedStates(currentPreferences?.targetStates || []);
       setSelectedOrgType(currentPreferences?.organizationType || user?.organizationType || '');
-      setMinAward(currentPreferences?.minAward || 0);
-      setMaxAward(currentPreferences?.maxAward || 0);
       setCustomKeyword(currentPreferences?.customKeywords || '');
       setEmailNotificationsEnabled(
         currentPreferences?.emailNotificationsEnabled !== undefined
@@ -119,30 +78,44 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
 
   if (!isOpen) return null;
 
-  const isCategorySelected = (cat) => {
-    return selectedCategories.includes(cat.name) || selectedCategories.includes(cat.id);
+  const grantsEnabled = opportunityTypes.includes('grants');
+  const rfpsEnabled = opportunityTypes.includes('rfps');
+
+  const toggleOpportunityType = (type) => {
+    if (opportunityTypes.includes(type)) {
+      if (opportunityTypes.length === 1) return;
+      setOpportunityTypes(opportunityTypes.filter((t) => t !== type));
+    } else {
+      setOpportunityTypes([...opportunityTypes, type]);
+    }
   };
 
+  const isCategorySelected = (cat) =>
+    selectedCategories.includes(cat.name) || selectedCategories.includes(cat.id);
+
   const toggleCategory = (cat) => {
-    const isSelected = isCategorySelected(cat);
-    if (isSelected) {
+    if (isCategorySelected(cat)) {
       setSelectedCategories(selectedCategories.filter((c) => c !== cat.name && c !== cat.id));
     } else {
       setSelectedCategories([...selectedCategories, cat.name]);
     }
   };
 
-  const isAgencySelected = (agency) => {
-    return (
-      selectedAgencies.includes(agency.id) ||
-      selectedAgencies.includes(agency.code) ||
-      selectedAgencies.includes(agency.name)
-    );
+  const toggleRfpIndustry = (ind) => {
+    if (selectedRfpIndustries.includes(ind.name)) {
+      setSelectedRfpIndustries(selectedRfpIndustries.filter((i) => i !== ind.name));
+    } else {
+      setSelectedRfpIndustries([...selectedRfpIndustries, ind.name]);
+    }
   };
 
+  const isAgencySelected = (agency) =>
+    selectedAgencies.includes(agency.id) ||
+    selectedAgencies.includes(agency.code) ||
+    selectedAgencies.includes(agency.name);
+
   const toggleAgency = (agency) => {
-    const isSelected = isAgencySelected(agency);
-    if (isSelected) {
+    if (isAgencySelected(agency)) {
       setSelectedAgencies(
         selectedAgencies.filter((a) => a !== agency.id && a !== agency.code && a !== agency.name)
       );
@@ -151,11 +124,29 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
     }
   };
 
+  const toggleRfpAgencyType = (typeId) => {
+    if (selectedRfpAgencyTypes.includes(typeId)) {
+      setSelectedRfpAgencyTypes(selectedRfpAgencyTypes.filter((t) => t !== typeId));
+    } else {
+      setSelectedRfpAgencyTypes([...selectedRfpAgencyTypes, typeId]);
+    }
+  };
+
+  const toggleState = (code) => {
+    if (selectedStates.includes(code)) {
+      setSelectedStates(selectedStates.filter((s) => s !== code));
+    } else {
+      setSelectedStates([...selectedStates, code]);
+    }
+  };
+
   const handleReset = () => {
+    setOpportunityTypes(['grants', 'rfps']);
     setSelectedCategories([]);
+    setSelectedRfpIndustries([]);
     setSelectedAgencies([]);
-    setMinAward(0);
-    setMaxAward(0);
+    setSelectedRfpAgencyTypes([]);
+    setSelectedStates([]);
     setSelectedOrgType('');
     setCustomKeyword('');
     setEmailNotificationsEnabled(true);
@@ -164,17 +155,18 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
   const handleSave = async () => {
     setLoading(true);
     const updated = {
+      opportunityTypes,
       targetCategories: selectedCategories,
+      targetRfpIndustries: selectedRfpIndustries,
       targetAgencies: selectedAgencies,
+      targetRfpAgencyTypes: selectedRfpAgencyTypes,
+      targetStates: selectedStates,
       organizationType: selectedOrgType,
-      minAward: Number(minAward) || 0,
-      maxAward: Number(maxAward) || 0,
       customKeywords: customKeyword.trim(),
       emailNotificationsEnabled,
       userId: user?._id || user?.id || null,
     };
 
-    // If user is authenticated, save directly to MongoDB Atlas via API
     const token = authAPI.getToken();
     if (user || token) {
       try {
@@ -184,7 +176,6 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
       }
     }
 
-    // Always mirror to local browser cache for immediate responsiveness
     try {
       localStorage.setItem('gtc360_guest_preferences', JSON.stringify(updated));
     } catch {}
@@ -199,6 +190,10 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
     c.id.toLowerCase().includes(filterQuery.toLowerCase())
   );
 
+  const filteredRfpIndustries = RFP_INDUSTRIES_LOOKUP.filter((ind) =>
+    ind.name.toLowerCase().includes(filterQuery.toLowerCase())
+  );
+
   const filteredAgencies = AGENCIES_LOOKUP.filter(
     (a) =>
       a.name.toLowerCase().includes(filterQuery.toLowerCase()) ||
@@ -206,7 +201,18 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
       a.code.toLowerCase().includes(filterQuery.toLowerCase())
   );
 
-  const totalSelectedCount = selectedCategories.length + selectedAgencies.length;
+  const filteredStates = US_STATES_LOOKUP.filter(
+    (s) =>
+      s.name.toLowerCase().includes(filterQuery.toLowerCase()) ||
+      s.code.toLowerCase().includes(filterQuery.toLowerCase())
+  );
+
+  const totalSelectedCount =
+    selectedCategories.length +
+    selectedRfpIndustries.length +
+    selectedAgencies.length +
+    selectedRfpAgencyTypes.length +
+    selectedStates.length;
 
   return (
     <div
@@ -226,7 +232,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
         style={{
           background: '#FFFFFF',
           width: '100%',
-          maxWidth: '780px',
+          maxWidth: '820px',
           maxHeight: '90vh',
           borderRadius: '14px',
           border: '1px solid var(--line)',
@@ -258,7 +264,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                   margin: 0,
                 }}
               >
-                Build Your Funding Profile
+                Build Your Funding &amp; RFP Profile
               </h3>
               {totalSelectedCount > 0 && (
                 <span
@@ -276,7 +282,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
               )}
             </div>
             <p style={{ fontSize: '13px', color: 'var(--muted)', margin: 0 }}>
-              Tell GrantSignal 360° about your organization and funding priorities to identify matching opportunities.
+              Choose matching Grants, RFP industries, funders, and states for your dashboard and email alerts.
             </p>
           </div>
 
@@ -295,7 +301,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
           </button>
         </div>
 
-        {/* Guest Mode Notification (only when not signed in) */}
+        {/* Guest Mode Notification */}
         {!user && (
           <div
             style={{
@@ -312,7 +318,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#B45309' }}>
               <AlertCircle size={15} style={{ flexShrink: 0 }} />
               <span>
-                <strong>Guest Mode:</strong> You are not signed in. Preferences are active for this session. Sign in to save them permanently to your account.
+                <strong>Guest Mode:</strong> Sign in to save preferences permanently and enable email alerts.
               </span>
             </div>
             {onOpenAuth && (
@@ -350,6 +356,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
             padding: '12px 24px',
             background: '#FFFFFF',
             borderBottom: '1px solid var(--line)',
+            flexWrap: 'wrap',
           }}
         >
           <button
@@ -373,7 +380,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
             }}
           >
             <Tag size={13} />
-            <span>Areas of Interest ({selectedCategories.length})</span>
+            <span>Topics &amp; Industries ({selectedCategories.length + selectedRfpIndustries.length})</span>
           </button>
 
           <button
@@ -397,13 +404,13 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
             }}
           >
             <Building size={13} />
-            <span>Preferred Funders ({selectedAgencies.length})</span>
+            <span>Funders &amp; States ({selectedAgencies.length + selectedRfpAgencyTypes.length + selectedStates.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
-              setActiveTab('awards');
+              setActiveTab('org');
               setFilterQuery('');
             }}
             style={{
@@ -413,15 +420,15 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
               padding: '6px 14px',
               borderRadius: '6px',
               fontSize: '13px',
-              fontWeight: activeTab === 'awards' ? '700' : '500',
-              background: activeTab === 'awards' ? 'var(--navy)' : 'transparent',
-              color: activeTab === 'awards' ? '#FFFFFF' : '#475569',
+              fontWeight: activeTab === 'org' ? '700' : '500',
+              background: activeTab === 'org' ? 'var(--navy)' : 'transparent',
+              color: activeTab === 'org' ? '#FFFFFF' : '#475569',
               border: 'none',
               cursor: 'pointer',
             }}
           >
-            <DollarSign size={13} />
-            <span>Funding Range &amp; Org Type</span>
+            <Sliders size={13} />
+            <span>Org Type &amp; Keywords</span>
           </button>
 
           <button
@@ -449,12 +456,46 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
           </button>
         </div>
 
-        {/* Modal Scrollable Body */}
+        {/* Modal Body */}
         <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
-          {/* TAB 1: Categories / Focus Areas */}
+          {/* TAB 1: Scope, Grant Topics & RFP Industries */}
           {activeTab === 'categories' && (
             <div>
-              {/* Filter search */}
+              <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => toggleOpportunityType('grants')}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    border: grantsEnabled ? '1.5px solid var(--navy)' : '1px solid var(--line)',
+                    background: grantsEnabled ? 'var(--navy)' : '#FFFFFF',
+                    color: grantsEnabled ? '#FFFFFF' : '#334155',
+                    fontSize: '12.5px',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {grantsEnabled ? '✓ ' : ''}Federal &amp; State Grants
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleOpportunityType('rfps')}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    border: rfpsEnabled ? '1.5px solid var(--navy)' : '1px solid var(--line)',
+                    background: rfpsEnabled ? 'var(--navy)' : '#FFFFFF',
+                    color: rfpsEnabled ? '#FFFFFF' : '#334155',
+                    fontSize: '12.5px',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {rfpsEnabled ? '✓ ' : ''}Government RFPs &amp; Bids
+                </button>
+              </div>
+
               <div
                 style={{
                   display: 'flex',
@@ -470,7 +511,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                 <Search size={15} style={{ color: 'var(--muted)' }} />
                 <input
                   type="text"
-                  placeholder="Search focus areas and grant topics..."
+                  placeholder="Search grant topics and RFP industries..."
                   value={filterQuery}
                   onChange={(e) => setFilterQuery(e.target.value)}
                   style={{
@@ -484,86 +525,97 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                 />
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-                  gap: '10px',
-                  marginBottom: '20px',
-                }}
-              >
-                {filteredCategories.map((cat) => {
-                  const isSelected = isCategorySelected(cat);
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => toggleCategory(cat)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '10px 12px',
-                        borderRadius: '8px',
-                        border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
-                        background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
-                        color: isSelected ? 'var(--brass-text)' : '#334155',
-                        fontSize: '12.5px',
-                        fontWeight: isSelected ? '700' : '500',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <span>{cat.name}</span>
-                      {isSelected ? (
-                        <Check size={14} style={{ color: 'var(--brass-text)', flexShrink: 0 }} />
-                      ) : (
-                        <Plus size={14} style={{ color: '#94A3B8', flexShrink: 0 }} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              {grantsEnabled && (
+                <div style={{ marginBottom: rfpsEnabled ? '20px' : 0 }}>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
+                    Grant Focus Areas
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    {filteredCategories.map((cat) => {
+                      const isSelected = isCategorySelected(cat);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => toggleCategory(cat)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
+                            background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
+                            color: isSelected ? 'var(--brass-text)' : '#334155',
+                            fontSize: '12.5px',
+                            fontWeight: isSelected ? '700' : '500',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          <span>{cat.name}</span>
+                          {isSelected ? <Check size={14} /> : <Plus size={14} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-              {/* Custom Keywords input */}
-              <div
-                style={{
-                  borderTop: '1px solid var(--line)',
-                  paddingTop: '14px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                }}
-              >
-                <label style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)' }}>
-                  Specific Target Keywords / Solicitation Terms (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. quantum computing, EV charging, wildfire sensors, bilingual education..."
-                  value={customKeyword}
-                  onChange={(e) => setCustomKeyword(e.target.value)}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--line)',
-                    fontSize: '13px',
-                    outline: 'none',
-                    color: 'var(--navy)',
-                  }}
-                />
-                <span style={{ fontSize: '11px', color: '#64748B' }}>
-                  Semantic embeddings incorporate these terms directly to elevate matched solicitations.
-                </span>
-              </div>
+              {rfpsEnabled && (
+                <div>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
+                    RFP &amp; Bid Industries
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    {filteredRfpIndustries.map((ind) => {
+                      const isSelected = selectedRfpIndustries.includes(ind.name);
+                      return (
+                        <button
+                          key={ind.id}
+                          type="button"
+                          onClick={() => toggleRfpIndustry(ind)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
+                            background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
+                            color: isSelected ? 'var(--brass-text)' : '#334155',
+                            fontSize: '12.5px',
+                            fontWeight: isSelected ? '700' : '500',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          <span>{ind.name}</span>
+                          {isSelected ? <Check size={14} /> : <Plus size={14} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 2: Agencies & Departments */}
+          {/* TAB 2: Funders & States */}
           {activeTab === 'agencies' && (
             <div>
-              {/* Filter search */}
               <div
                 style={{
                   display: 'flex',
@@ -579,7 +631,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                 <Search size={15} style={{ color: 'var(--muted)' }} />
                 <input
                   type="text"
-                  placeholder="Filter by agency code (NSF, NIH, CEC...) or department name..."
+                  placeholder="Filter agencies or states..."
                   value={filterQuery}
                   onChange={(e) => setFilterQuery(e.target.value)}
                   style={{
@@ -593,74 +645,130 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                 />
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-                  gap: '10px',
-                }}
-              >
-                {filteredAgencies.map((agency) => {
-                  const isSelected = isAgencySelected(agency);
-                  return (
-                    <button
-                      key={agency.id}
-                      type="button"
-                      onClick={() => toggleAgency(agency)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        padding: '10px 12px',
-                        borderRadius: '8px',
-                        border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
-                        background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
-                        color: isSelected ? 'var(--brass-text)' : '#334155',
-                        fontSize: '12.5px',
-                        fontWeight: isSelected ? '700' : '500',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        gap: '8px',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-                          <span
-                            style={{
-                              fontFamily: 'ui-monospace, monospace',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              background: agency.jurisdiction === 'State' ? '#EFF6FF' : '#F1F5F9',
-                              color: agency.jurisdiction === 'State' ? '#1D4ED8' : '#0F172A',
-                              padding: '1px 5px',
-                              borderRadius: '3px',
-                            }}
-                          >
-                            {agency.code}
-                          </span>
-                          <span style={{ fontSize: '10px', color: '#64748B', textTransform: 'uppercase' }}>
-                            {agency.jurisdiction === 'State' ? 'CA State' : 'Federal'}
-                          </span>
-                        </div>
-                        <span style={{ fontSize: '12px', lineHeight: '1.3' }}>{agency.name}</span>
-                      </div>
-                      {isSelected ? (
-                        <Check size={14} style={{ color: 'var(--brass-text)', flexShrink: 0, marginTop: '2px' }} />
-                      ) : (
-                        <Plus size={14} style={{ color: '#94A3B8', flexShrink: 0, marginTop: '2px' }} />
-                      )}
-                    </button>
-                  );
-                })}
+              {rfpsEnabled && (
+                <div style={{ marginBottom: '18px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
+                    RFP Agency Levels
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px' }}>
+                    {RFP_AGENCY_TYPES.map((lvl) => {
+                      const isSelected = selectedRfpAgencyTypes.includes(lvl.id);
+                      return (
+                        <button
+                          key={lvl.id}
+                          type="button"
+                          onClick={() => toggleRfpAgencyType(lvl.id)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '9px 12px',
+                            borderRadius: '8px',
+                            border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
+                            background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
+                            color: isSelected ? 'var(--brass-text)' : '#334155',
+                            fontSize: '12px',
+                            fontWeight: isSelected ? '700' : '500',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          <span>{lvl.name}</span>
+                          {isSelected ? <Check size={13} /> : <Plus size={13} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ marginBottom: grantsEnabled ? '18px' : 0 }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
+                  Target States ({selectedStates.length || 'All'})
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '8px' }}>
+                  {filteredStates.map((st) => {
+                    const isSelected = selectedStates.includes(st.code);
+                    return (
+                      <button
+                        key={st.code}
+                        type="button"
+                        onClick={() => toggleState(st.code)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 10px',
+                          borderRadius: '7px',
+                          border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
+                          background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
+                          color: isSelected ? 'var(--brass-text)' : '#334155',
+                          fontSize: '12px',
+                          fontWeight: isSelected ? '700' : '500',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                        }}
+                      >
+                        <span>{st.name} ({st.code})</span>
+                        {isSelected ? <Check size={12} /> : <Plus size={12} />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              {grantsEnabled && (
+                <div>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
+                    Preferred Grant Funders
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    {filteredAgencies.map((agency) => {
+                      const isSelected = isAgencySelected(agency);
+                      return (
+                        <button
+                          key={agency.id}
+                          type="button"
+                          onClick={() => toggleAgency(agency)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            justifyContent: 'space-between',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: isSelected ? '1.5px solid var(--brass)' : '1px solid var(--line)',
+                            background: isSelected ? 'var(--brass-wash)' : '#FFFFFF',
+                            color: isSelected ? 'var(--brass-text)' : '#334155',
+                            fontSize: '12.5px',
+                            fontWeight: isSelected ? '700' : '500',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            gap: '8px',
+                          }}
+                        >
+                          <div>
+                            <span style={{ fontWeight: '700', marginRight: '6px' }}>{agency.code}</span>
+                            <span>{agency.name}</span>
+                          </div>
+                          {isSelected ? <Check size={14} /> : <Plus size={14} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 3: Award Limits & Org Type */}
-          {activeTab === 'awards' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
-              {/* Organization Type */}
+          {/* TAB 3: Org Type & Keywords */}
+          {activeTab === 'org' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <div>
                 <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--navy)', display: 'block', marginBottom: '8px' }}>
                   Applicant Organization Structure
@@ -689,105 +797,29 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                         }}
                       >
                         <span>{org.name}</span>
-                        {isSelected && <Check size={14} style={{ color: 'var(--brass-text)' }} />}
+                        {isSelected && <Check size={14} />}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Award Floor / Min Amount */}
-              <div style={{ borderTop: '1px solid var(--line)', paddingTop: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--navy)' }}>
-                    Minimum Target Award ($ USD)
-                  </label>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--brass-text)' }}>
-                    {minAward > 0 ? `$${Number(minAward).toLocaleString()}` : '$0 (Any)'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                  {AWARD_MIN_PRESETS.map((amt) => (
-                    <button
-                      key={`min-${amt}`}
-                      type="button"
-                      onClick={() => setMinAward(amt)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        border: minAward === amt ? '1.5px solid var(--navy)' : '1px solid var(--line)',
-                        background: minAward === amt ? 'var(--navy)' : '#FFFFFF',
-                        color: minAward === amt ? '#FFFFFF' : '#334155',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {amt === 0 ? '$0 Floor' : `$${(amt / 1000).toFixed(0)}k`}
-                    </button>
-                  ))}
-                </div>
+              <div style={{ borderTop: '1px solid var(--line)', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '12px', fontWeight: '700', color: 'var(--navy)' }}>
+                  Target Keywords / Solicitation Terms (Optional)
+                </label>
                 <input
-                  type="number"
-                  placeholder="Custom minimum dollar amount..."
-                  value={minAward || ''}
-                  onChange={(e) => setMinAward(Number(e.target.value) || 0)}
+                  type="text"
+                  placeholder="e.g. cybersecurity, EV charging, cloud migration, bilingual education..."
+                  value={customKeyword}
+                  onChange={(e) => setCustomKeyword(e.target.value)}
                   style={{
-                    width: '100%',
                     padding: '8px 12px',
                     borderRadius: '6px',
                     border: '1px solid var(--line)',
                     fontSize: '13px',
-                    color: 'var(--navy)',
                     outline: 'none',
-                  }}
-                />
-              </div>
-
-              {/* Award Ceiling / Max Amount */}
-              <div style={{ borderTop: '1px solid var(--line)', paddingTop: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <label style={{ fontSize: '13px', fontWeight: '700', color: 'var(--navy)' }}>
-                    Maximum Target Award ($ USD)
-                  </label>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--brass-text)' }}>
-                    {maxAward > 0 ? `$${Number(maxAward).toLocaleString()}` : 'No Ceiling (Any)'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                  {AWARD_MAX_PRESETS.map((amt) => (
-                    <button
-                      key={`max-${amt}`}
-                      type="button"
-                      onClick={() => setMaxAward(amt)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        border: maxAward === amt ? '1.5px solid var(--navy)' : '1px solid var(--line)',
-                        background: maxAward === amt ? 'var(--navy)' : '#FFFFFF',
-                        color: maxAward === amt ? '#FFFFFF' : '#334155',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {amt === 0 ? 'No Ceiling' : `$${(amt / 1000).toFixed(0)}k`}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="number"
-                  placeholder="Custom maximum dollar amount..."
-                  value={maxAward || ''}
-                  onChange={(e) => setMaxAward(Number(e.target.value) || 0)}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--line)',
-                    fontSize: '13px',
                     color: 'var(--navy)',
-                    outline: 'none',
                   }}
                 />
               </div>
@@ -797,66 +829,24 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
           {/* TAB 4: Email Notifications */}
           {activeTab === 'notifications' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              {/* Master Notification Toggle Card */}
               <div
                 style={{
                   background: '#FFFFFF',
                   border: '1px solid var(--line)',
                   borderRadius: '10px',
                   padding: '20px',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                 }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '16px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', maxWidth: '520px' }}>
-                    <div
-                      style={{
-                        width: '42px',
-                        height: '42px',
-                        borderRadius: '8px',
-                        background: emailNotificationsEnabled ? 'var(--navy)' : 'var(--mist)',
-                        color: emailNotificationsEnabled ? 'var(--brass-light)' : 'var(--muted)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        flexShrink: 0,
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      <Bell size={20} />
-                    </div>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <h4 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--navy)', margin: 0 }}>
-                          Grant Opportunity Email Alerts
-                        </h4>
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            padding: '2px 8px',
-                            borderRadius: '100px',
-                            background: emailNotificationsEnabled ? 'rgba(16, 185, 129, 0.12)' : 'rgba(148, 163, 184, 0.15)',
-                            color: emailNotificationsEnabled ? '#059669' : '#64748B',
-                          }}
-                        >
-                          {emailNotificationsEnabled ? 'Alerts Active' : 'Alerts Paused'}
-                        </span>
-                      </div>
-                      <p style={{ fontSize: '12.5px', color: 'var(--muted)', margin: 0, lineHeight: '1.45' }}>
-                        Automatically notify <strong>{user?.email || 'your registered email'}</strong> when new opportunities match your organization's focus disciplines and award range.
-                      </p>
-                    </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+                  <div style={{ maxWidth: '520px' }}>
+                    <h4 style={{ fontSize: '15px', fontWeight: '700', color: 'var(--navy)', margin: '0 0 4px 0' }}>
+                      Grant &amp; RFP Opportunity Email Alerts
+                    </h4>
+                    <p style={{ fontSize: '12.5px', color: 'var(--muted)', margin: 0, lineHeight: '1.45' }}>
+                      Automatically notify <strong>{user?.email || 'your registered email'}</strong> when new Grants and/or RFPs match your saved profile.
+                    </p>
                   </div>
 
-                  {/* Clean Toggle Switch */}
                   <button
                     type="button"
                     role="switch"
@@ -871,9 +861,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                       border: 'none',
                       cursor: 'pointer',
                       padding: 0,
-                      transition: 'background-color 0.2s ease',
                       flexShrink: 0,
-                      outline: 'none',
                     }}
                   >
                     <span
@@ -885,113 +873,10 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                         backgroundColor: '#FFFFFF',
                         transform: emailNotificationsEnabled ? 'translateX(28px)' : 'translateX(3px)',
                         transition: 'transform 0.2s ease',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
                       }}
                     />
                   </button>
                 </div>
-              </div>
-
-              {/* Option Selector Cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
-                {/* Option 1: Enabled */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setEmailNotificationsEnabled(true)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setEmailNotificationsEnabled(true); }}
-                  style={{
-                    background: '#FFFFFF',
-                    border: emailNotificationsEnabled ? '2px solid var(--navy)' : '1px solid var(--line)',
-                    borderRadius: '8px',
-                    padding: '16px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '12px',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      border: emailNotificationsEnabled ? '5px solid var(--navy)' : '2px solid var(--line)',
-                      marginTop: '2px',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--navy)', marginBottom: '3px' }}>
-                      Receive Email Alerts (Recommended)
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: '1.4' }}>
-                      Stay updated on matching funding opportunities as they are published.
-                    </div>
-                  </div>
-                </div>
-
-                {/* Option 2: Disabled */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setEmailNotificationsEnabled(false)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setEmailNotificationsEnabled(false); }}
-                  style={{
-                    background: '#FFFFFF',
-                    border: !emailNotificationsEnabled ? '2px solid var(--navy)' : '1px solid var(--line)',
-                    borderRadius: '8px',
-                    padding: '16px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '12px',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      border: !emailNotificationsEnabled ? '5px solid var(--navy)' : '2px solid var(--line)',
-                      marginTop: '2px',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <div>
-                    <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--navy)', marginBottom: '3px' }}>
-                      Do Not Send Email Alerts
-                    </div>
-                    <div style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: '1.4' }}>
-                      Pause automated alerts while keeping active matching on your dashboard.
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Criteria Summary Strip */}
-              <div
-                style={{
-                  background: 'var(--mist)',
-                  border: '1px solid var(--line)',
-                  borderRadius: '8px',
-                  padding: '14px 18px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  fontSize: '12.5px',
-                  color: 'var(--muted)',
-                  flexWrap: 'wrap',
-                  gap: '10px',
-                }}
-              >
-                <span>Matching <strong>{selectedCategories.length}</strong> focus areas</span>
-                <span>•</span>
-                <span>Tracking <strong>{selectedAgencies.length}</strong> preferred funders</span>
-                <span>•</span>
-                <span>{minAward > 0 || maxAward > 0 ? 'Custom budget threshold' : 'Any award amount'}</span>
               </div>
             </div>
           )}
@@ -1061,7 +946,7 @@ export default function PreferencesModal({ isOpen, onClose, currentPreferences, 
                 opacity: loading ? 0.7 : 1,
               }}
             >
-              {loading ? 'Finding Matches...' : 'Find Matching Opportunities'}
+              {loading ? 'Saving...' : 'Save & Find Matches'}
             </button>
           </div>
         </div>
