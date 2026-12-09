@@ -12,7 +12,7 @@ import PricingPage from './pages/PricingPage';
 import RfpsPage from './pages/RfpsPage';
 import RfpDetailPage from './pages/RfpDetailPage';
 import ScrollToTop from './components/common/ScrollToTop';
-import { authAPI, matchingAPI, systemAPI } from './services/api';
+import { authAPI, userAPI, matchingAPI, systemAPI } from './services/api';
 
 export default function App() {
   const [user, setUser] = useState(authAPI.getCurrentUser());
@@ -45,6 +45,9 @@ export default function App() {
       if (u?.preferences) setActivePreferences(u.preferences);
     };
     window.addEventListener('gtc360_auth_change', handleAuthChange);
+    if (authAPI.getToken()) {
+      userAPI.getProfile().catch(() => {});
+    }
     return () => window.removeEventListener('gtc360_auth_change', handleAuthChange);
   }, []);
 

@@ -304,7 +304,15 @@ export default function PreferencesPage({ user, onPreferencesSaved }) {
       }, 500);
     } catch (err) {
       console.error('Failed to save preferences:', err);
-      alert('Failed to save preferences. Please try again.');
+      if (err?.response?.status === 401) {
+        try {
+          localStorage.setItem('gtc360_guest_preferences', JSON.stringify(buildPreferencesPayload()));
+        } catch {}
+        alert('Your session has expired. Please log in again to save your preferences.');
+        navigate('/login', { state: { from: '/preferences' } });
+        return;
+      }
+      alert(err?.response?.data?.detail || 'Failed to save preferences. Please try again.');
     } finally {
       setLoading(false);
     }
