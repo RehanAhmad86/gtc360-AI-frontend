@@ -548,19 +548,17 @@ button {
   margin-bottom: 17px;
 }
 
-.grant-rfp-preview .rfp-eyebrow {
-  margin-bottom: 5px;
-  color: var(--brass-text);
-}
-
 .grant-rfp-preview-header h2 {
   margin: 0 0 5px;
   color: var(--navy);
   font-size: 21px;
 }
 
-.grant-rfp-preview-header p:last-child {
-  margin: 0;
+.grant-rfp-status {
+  padding: 12px 15px;
+  border: 1px solid #E2E8F0;
+  border-radius: 9px;
+  background: #FFFFFF;
   color: #64748B;
   font-size: 13px;
 }

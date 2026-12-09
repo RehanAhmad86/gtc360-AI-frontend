@@ -2325,16 +2325,18 @@ export default function DashboardPage({
           <section className="grant-rfp-preview">
             <div className="grant-rfp-preview-header">
               <div>
-                <p className="rfp-eyebrow">PUBLIC PROCUREMENT</p>
-                <h2>Government RFPs &amp; Bids</h2>
-                <p>Recent solicitations alongside your grant results.</p>
+                <h2>RFPs &amp; Government Bids</h2>
               </div>
               <a className="grant-rfp-browse-link" href={getPublicRfpUrl()}>
                 Browse all RFPs <ArrowUpRight size={15} />
               </a>
             </div>
 
-            {featuredRfpsError && <div className="rfp-message rfp-error" role="alert">{featuredRfpsError}</div>}
+            {featuredRfpsError && (
+              <div className="grant-rfp-status" role="alert">
+                RFPs are temporarily unavailable. Use “Browse all RFPs” to continue.
+              </div>
+            )}
             {!featuredRfpsError && featuredRfpsLoading && <div className="rfp-message">Loading recent RFPs…</div>}
             {!featuredRfpsError && !featuredRfpsLoading && rfpCardsToDisplay.length === 0 && (
               <div className="rfp-message">No RFPs match this search. Try another keyword or browse all RFPs.</div>
