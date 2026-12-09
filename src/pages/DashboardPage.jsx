@@ -110,8 +110,8 @@ export default function DashboardPage({
     setFeaturedRfpsLoading(true);
     setFeaturedRfpsError('');
     const rfpFetchLimit = Number.isFinite(permissions.maxVisibleResults)
-      ? permissions.maxVisibleResults
-      : 6;
+      ? Math.max(pageSize, permissions.maxVisibleResults)
+      : pageSize;
     rfpsAPI.list({
       q: activeKeyword,
       page: 1,
@@ -127,7 +127,7 @@ export default function DashboardPage({
       });
 
     return () => controller.abort();
-  }, [opportunityView, activeKeyword, permissions.maxVisibleResults]);
+  }, [opportunityView, activeKeyword, permissions.maxVisibleResults, pageSize]);
 
   // View Mode: 'list' (default matching Granted AI screenshot) | 'grid'
   const [viewMode, setViewMode] = useState(() => {
@@ -496,12 +496,13 @@ export default function DashboardPage({
   const combinedDisplayCounts = isCombinedViewLimited
     ? getCombinedDisplayCounts(combinedOpportunityLimit, processedGrants.length, featuredRfps.length)
     : { grantCount: paginatedGrants.length, rfpCount: featuredRfps.length };
-  const grantCardsToDisplay = isCombinedViewLimited
-    ? processedGrants.slice(0, combinedDisplayCounts.grantCount)
+  const grantCardsToDisplay = opportunityView === 'combined'
+    ? processedGrants.slice(0, pageSize)
     : paginatedGrants;
-  const rfpCardsToDisplay = isCombinedViewLimited
-    ? featuredRfps.slice(0, combinedDisplayCounts.rfpCount)
-    : featuredRfps;
+  const rfpCardsToDisplay = featuredRfps;
+  const combinedUnlockedCount = isCombinedViewLimited
+    ? combinedDisplayCounts.grantCount + combinedDisplayCounts.rfpCount
+    : grantCardsToDisplay.length + rfpCardsToDisplay.length;
 
   // Comparison Handlers
   const handleToggleCompare = (grant) => {
@@ -2127,11 +2128,8 @@ export default function DashboardPage({
         <div style={{ marginBottom: '16px', fontSize: '13.5px', color: '#64748B' }}>
           {opportunityView === 'combined' ? (
             <>
-              Showing <strong style={{ color: 'var(--navy)' }}>
-                {(grantCardsToDisplay.length + rfpCardsToDisplay.length).toLocaleString()}
-              </strong> of {Number.isFinite(permissions.maxVisibleResults)
-                ? permissions.maxVisibleResults
-                : 'recent'} total opportunities across grants and RFPs
+              <strong style={{ color: 'var(--navy)' }}>{combinedUnlockedCount.toLocaleString()}</strong> of{' '}
+              {(grantCardsToDisplay.length + rfpCardsToDisplay.length).toLocaleString()} combined opportunities unlocked
             </>
           ) : (
             <>
@@ -2191,9 +2189,9 @@ export default function DashboardPage({
                 const isCompared = comparedGrants.some((g) => g.grant_id === grant.grant_id);
                 const isGuest = !isUserAuthenticated;
                 const maxVisible = permissions.maxVisibleResults; // 3 for visitor, 5 for explorer, Infinity for advanced/pro
-                const isBlurred = opportunityView !== 'combined'
-                  && maxVisible !== Infinity
-                  && ((currentPage || 1) > 1 || index >= maxVisible);
+                const isBlurred = opportunityView === 'combined'
+                  ? isCombinedViewLimited && index >= combinedDisplayCounts.grantCount
+                  : maxVisible !== Infinity && ((currentPage || 1) > 1 || index >= maxVisible);
 
                 return (
                   <GrantMatchCard
@@ -2343,31 +2341,70 @@ export default function DashboardPage({
             )}
             {!featuredRfpsError && !featuredRfpsLoading && rfpCardsToDisplay.length > 0 && (
               <div className="rfp-card-list">
-                {rfpCardsToDisplay.map((rfp) => (
-                  <a className="rfp-list-card" href={getPublicRfpUrl(rfp.slug)} key={rfp.rfpId}>
-                    <div className="rfp-list-card-main">
-                      <div className="rfp-badge-row">
-                        <span className={`rfp-status-badge ${rfp.status === 'closed' ? 'is-closed' : 'is-open'}`}>
-                          {rfp.status === 'closed' ? 'Closed' : 'Open'}
-                        </span>
-                        <span className="rfp-source-badge">{rfp.source === 'sam.gov' ? 'SAM.gov' : 'GovSpend'}</span>
-                        {rfp.industryCategory && <span className="rfp-category-badge">{rfp.industryCategory}</span>}
-                      </div>
-                      <h3>{rfp.title}</h3>
-                      <p className="rfp-list-agency">{rfp.agency || rfp.department || 'Public agency'}</p>
-                      <div className="rfp-list-meta">
-                        <span><FileSearch size={14} /> {rfp.solicitationNumber || 'Solicitation number not listed'}</span>
-                        <span><MapPin size={14} /> {rfp.state || rfp.stateCode || 'Location not listed'}</span>
-                        <span><Building2 size={14} /> {rfp.agencyType || 'Agency level not listed'}</span>
-                      </div>
+                {rfpCardsToDisplay.map((rfp, index) => {
+                  const isBlurred = isCombinedViewLimited && index >= combinedDisplayCounts.rfpCount;
+                  return (
+                    <div className={`grant-rfp-card-wrap${isBlurred ? ' is-locked' : ''}`} key={rfp.rfpId}>
+                      <a
+                        className="rfp-list-card"
+                        href={getPublicRfpUrl(rfp.slug)}
+                        tabIndex={isBlurred ? -1 : undefined}
+                        aria-hidden={isBlurred ? 'true' : undefined}
+                      >
+                        <div className="rfp-list-card-main">
+                          <div className="rfp-badge-row">
+                            <span className={`rfp-status-badge ${rfp.status === 'closed' ? 'is-closed' : 'is-open'}`}>
+                              {rfp.status === 'closed' ? 'Closed' : 'Open'}
+                            </span>
+                            <span className="rfp-source-badge">{rfp.source === 'sam.gov' ? 'SAM.gov' : 'GovSpend'}</span>
+                            {rfp.industryCategory && <span className="rfp-category-badge">{rfp.industryCategory}</span>}
+                          </div>
+                          <h3>{rfp.title}</h3>
+                          <p className="rfp-list-agency">{rfp.agency || rfp.department || 'Public agency'}</p>
+                          <div className="rfp-list-meta">
+                            <span><FileSearch size={14} /> {rfp.solicitationNumber || 'Solicitation number not listed'}</span>
+                            <span><MapPin size={14} /> {rfp.state || rfp.stateCode || 'Location not listed'}</span>
+                            <span><Building2 size={14} /> {rfp.agencyType || 'Agency level not listed'}</span>
+                          </div>
+                        </div>
+                        <div className="rfp-deadline">
+                          <span><Clock size={15} /> Due date</span>
+                          <strong>{formatRfpDeadline(rfp.dueDate)}</strong>
+                          <span className="rfp-card-link">View on GTC360 <ArrowUpRight size={14} /></span>
+                        </div>
+                      </a>
+                      {isBlurred && (
+                        <div
+                          className="grant-rfp-locked-overlay"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (!isUserAuthenticated) {
+                              setGuestModalReason('blurred_result');
+                              setGuestModalGrantTitle(rfp.title || 'Government RFP');
+                              setIsGuestModalOpen(true);
+                            } else {
+                              setPaymentModalTargetTier('Advanced Tier');
+                              setPaymentModalFeature('Full Results Visibility Across All Solicitations');
+                              setIsPaymentModalOpen(true);
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              event.currentTarget.click();
+                            }
+                          }}
+                        >
+                          <span className="grant-rfp-locked-label">
+                            <Lock size={14} />
+                            Result locked for visitors · Click to unlock with free account
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <div className="rfp-deadline">
-                      <span><Clock size={15} /> Due date</span>
-                      <strong>{formatRfpDeadline(rfp.dueDate)}</strong>
-                      <span className="rfp-card-link">View on GTC360 <ArrowUpRight size={14} /></span>
-                    </div>
-                  </a>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

@@ -332,6 +332,59 @@ button {
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
+.grant-rfp-card-wrap {
+  position: relative;
+}
+
+.grant-rfp-card-wrap.is-locked .rfp-list-card {
+  filter: blur(4px);
+  opacity: 0.82;
+  pointer-events: none;
+  user-select: none;
+}
+
+.grant-rfp-locked-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 20px;
+  border: 1px solid rgba(196, 162, 101, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(1.5px);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.grant-rfp-locked-overlay:hover,
+.grant-rfp-locked-overlay:focus-visible {
+  border-color: var(--brass);
+  background: rgba(255, 255, 255, 0.26);
+  outline: none;
+}
+
+.grant-rfp-locked-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 22px;
+  border: 1px solid var(--brass);
+  border-radius: 9999px;
+  background: rgba(12, 29, 51, 0.94);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 28px rgba(12, 29, 51, 0.35);
+}
+
+.grant-rfp-locked-label svg {
+  flex: 0 0 auto;
+  color: var(--brass-light);
+}
+
 .rfp-list-card:hover {
   transform: translateY(-1px);
   border-color: var(--brass);
