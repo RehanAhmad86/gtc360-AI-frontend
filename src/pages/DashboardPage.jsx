@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, X, Sparkles, ChevronDown, Tag,
   Building2, Landmark, Clock, DollarSign, LayoutGrid, List,
-  Bookmark, AlertCircle, RefreshCw, Lock
+  Bookmark, AlertCircle, RefreshCw, Lock, FileSearch, MapPin, ArrowUpRight
 } from 'lucide-react';
 
 import GrantMatchCard from '../components/dashboard/GrantMatchCard';
@@ -15,6 +15,8 @@ import GrantDetailModal from '../components/dashboard/GrantDetailModal';
 import PaymentComingSoonModal from '../components/modals/PaymentComingSoonModal';
 import { getLocalGuestQuota, syncGuestQuota, recordSearch, getFreeMonthlySearchQuota, canPerformSearch } from '../services/searchQuota';
 import { getPlanPermissions, getUserPlanId, formatPlanName } from '../utils/planPermissions';
+import { rfpsAPI } from '../services/rfps';
+import { getPublicRfpUrl } from '../utils/rfpLinks';
 
 import {
   categoriesList,
@@ -26,6 +28,26 @@ import {
   filterAndScoreGrants,
   isGrantActiveOrUpcoming,
 } from '../utils/grantFilters';
+
+function formatRfpDeadline(value) {
+  if (!value) return 'No deadline listed';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'No deadline listed';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+}
+
+function getCombinedDisplayCounts(limit, grantCountAvailable, rfpCountAvailable) {
+  let rfpCount = Math.min(rfpCountAvailable, Math.floor(limit / 2));
+  let grantCount = Math.min(grantCountAvailable, limit - rfpCount);
+  let remaining = limit - grantCount - rfpCount;
+
+  const additionalRfps = Math.min(remaining, rfpCountAvailable - rfpCount);
+  rfpCount += additionalRfps;
+  remaining -= additionalRfps;
+  grantCount += Math.min(remaining, grantCountAvailable - grantCount);
+
+  return { grantCount, rfpCount };
+}
 
 export default function DashboardPage({
   user,
@@ -72,10 +94,40 @@ export default function DashboardPage({
 
   // Tab: 'all' | 'recommended' | 'saved'
   const [activeTab, setActiveTab] = useState('all');
+  const [opportunityView, setOpportunityView] = useState('grants');
+  const [featuredRfps, setFeaturedRfps] = useState([]);
+  const [featuredRfpsLoading, setFeaturedRfpsLoading] = useState(false);
+  const [featuredRfpsError, setFeaturedRfpsError] = useState('');
 
   // AI Real-time Focus Matching
   const [customAIFocus, setCustomAIFocus] = useState('');
   const [isFocusInputOpen, setIsFocusInputOpen] = useState(false);
+
+  useEffect(() => {
+    if (opportunityView !== 'combined') return undefined;
+
+    const controller = new AbortController();
+    setFeaturedRfpsLoading(true);
+    setFeaturedRfpsError('');
+    const rfpFetchLimit = Number.isFinite(permissions.maxVisibleResults)
+      ? permissions.maxVisibleResults
+      : 6;
+    rfpsAPI.list({
+      q: activeKeyword,
+      page: 1,
+      pageSize: rfpFetchLimit,
+      sort: 'posted_desc',
+    }, controller.signal)
+      .then((data) => setFeaturedRfps(data.rfps))
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setFeaturedRfpsError(requestError.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setFeaturedRfpsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [opportunityView, activeKeyword, permissions.maxVisibleResults]);
 
   // View Mode: 'list' (default matching Granted AI screenshot) | 'grid'
   const [viewMode, setViewMode] = useState(() => {
@@ -438,6 +490,19 @@ export default function DashboardPage({
     return processedGrants.slice(startIndex, startIndex + pageSize);
   }, [processedGrants, currentPage, pageSize]);
 
+  const isCombinedViewLimited = opportunityView === 'combined'
+    && Number.isFinite(permissions.maxVisibleResults);
+  const combinedOpportunityLimit = permissions.maxVisibleResults;
+  const combinedDisplayCounts = isCombinedViewLimited
+    ? getCombinedDisplayCounts(combinedOpportunityLimit, processedGrants.length, featuredRfps.length)
+    : { grantCount: paginatedGrants.length, rfpCount: featuredRfps.length };
+  const grantCardsToDisplay = isCombinedViewLimited
+    ? processedGrants.slice(0, combinedDisplayCounts.grantCount)
+    : paginatedGrants;
+  const rfpCardsToDisplay = isCombinedViewLimited
+    ? featuredRfps.slice(0, combinedDisplayCounts.rfpCount)
+    : featuredRfps;
+
   // Comparison Handlers
   const handleToggleCompare = (grant) => {
     if (!setComparedGrants) return;
@@ -557,10 +622,14 @@ export default function DashboardPage({
                 marginBottom: '8px',
               }}
             >
-              Search every public grant opportunity in the database
+              {opportunityView === 'combined'
+                ? 'Search grants and government bid opportunities'
+                : 'Search every public grant opportunity in the database'}
             </h1>
             <p style={{ fontSize: '15px', color: 'rgba(255, 255, 255, 0.68)', maxWidth: '780px', lineHeight: '1.5' }}>
-              Filter by agency, eligibility, and program category across major public programs down to the solicitations you are positioned to win.
+              {opportunityView === 'combined'
+                ? 'Explore public grants alongside state, local, education, and federal RFPs.'
+                : 'Filter by agency, eligibility, and program category across major public programs down to the solicitations you are positioned to win.'}
             </p>
           </div>
 
@@ -585,7 +654,9 @@ export default function DashboardPage({
               type="text"
               value={keywordInput}
               onChange={(e) => setKeywordInput(e.target.value)}
-              placeholder="e.g., community garden, clean energy, AI research, youth development, STEM education..."
+              placeholder={opportunityView === 'combined'
+                ? 'Search grants, government bids, agencies, and topics...'
+                : 'e.g., community garden, clean energy, AI research, youth development, STEM education...'}
               style={{
                 flex: 1,
                 background: 'transparent',
@@ -647,7 +718,7 @@ export default function DashboardPage({
               onMouseOver={(e) => (e.currentTarget.style.background = 'var(--brass-fill)')}
               onMouseOut={(e) => (e.currentTarget.style.background = 'var(--brass)')}
             >
-              Find Grants
+              {opportunityView === 'combined' ? 'Find Opportunities' : 'Find Grants'}
             </button>
           </form>
 
@@ -1470,6 +1541,34 @@ export default function DashboardPage({
 
       {/* 2. MAIN RESULTS AREA */}
       <main style={{ maxWidth: '1240px', margin: '0 auto', padding: '32px 20px 64px' }} id="grants-results-top">
+        <div className="opportunity-view-toolbar">
+          <div>
+            <strong>Opportunity view</strong>
+            <span>Choose grants, a combined feed, or RFPs only.</span>
+          </div>
+          <div className="opportunity-view-switch" role="group" aria-label="Opportunity view">
+            <button
+              type="button"
+              className={opportunityView === 'grants' ? 'is-active' : ''}
+              aria-pressed={opportunityView === 'grants'}
+              onClick={() => setOpportunityView('grants')}
+            >
+              <Landmark size={14} /> Grants
+            </button>
+            <button
+              type="button"
+              className={opportunityView === 'combined' ? 'is-active' : ''}
+              aria-pressed={opportunityView === 'combined'}
+              onClick={() => setOpportunityView('combined')}
+            >
+              <LayoutGrid size={14} /> Grants + RFPs
+            </button>
+            <button type="button" onClick={() => navigate('/rfps')}>
+              <FileSearch size={14} /> RFPs
+            </button>
+          </div>
+        </div>
+
         {/* Guest Visitor Quota Banner */}
         {!isUserAuthenticated && (
           <div
@@ -2026,7 +2125,19 @@ export default function DashboardPage({
 
         {/* Live Tally Bar */}
         <div style={{ marginBottom: '16px', fontSize: '13.5px', color: '#64748B' }}>
-          Showing <strong style={{ color: 'var(--navy)' }}>{processedGrants.length.toLocaleString()}</strong> {activeTab === 'recommended' ? 'AI-recommended' : 'verified'} opportunities
+          {opportunityView === 'combined' ? (
+            <>
+              Showing <strong style={{ color: 'var(--navy)' }}>
+                {(grantCardsToDisplay.length + rfpCardsToDisplay.length).toLocaleString()}
+              </strong> of {Number.isFinite(permissions.maxVisibleResults)
+                ? permissions.maxVisibleResults
+                : 'recent'} total opportunities across grants and RFPs
+            </>
+          ) : (
+            <>
+              Showing <strong style={{ color: 'var(--navy)' }}>{processedGrants.length.toLocaleString()}</strong> {activeTab === 'recommended' ? 'AI-recommended' : 'verified'} opportunities
+            </>
+          )}
           {activeKeyword && <span> matching "<strong style={{ color: 'var(--navy)' }}>{activeKeyword}</strong>"</span>}
         </div>
 
@@ -2058,12 +2169,14 @@ export default function DashboardPage({
                 gap: viewMode === 'grid' ? '18px' : '10px',
               }}
             >
-              {Array.from({ length: 6 }).map((_, i) => (
+              {Array.from({
+                length: isCombinedViewLimited ? permissions.maxVisibleResults : 6,
+              }).map((_, i) => (
                 <SkeletonCard key={i} viewMode={viewMode} />
               ))}
             </div>
           </div>
-        ) : paginatedGrants.length > 0 ? (
+        ) : grantCardsToDisplay.length > 0 ? (
           /* Cards Display (List or Grid) */
           <div>
             <div
@@ -2074,11 +2187,13 @@ export default function DashboardPage({
                 gap: viewMode === 'grid' ? '18px' : '10px',
               }}
             >
-              {paginatedGrants.map((grant, index) => {
+              {grantCardsToDisplay.map((grant, index) => {
                 const isCompared = comparedGrants.some((g) => g.grant_id === grant.grant_id);
                 const isGuest = !isUserAuthenticated;
                 const maxVisible = permissions.maxVisibleResults; // 3 for visitor, 5 for explorer, Infinity for advanced/pro
-                const isBlurred = maxVisible !== Infinity && ((currentPage || 1) > 1 || index >= maxVisible);
+                const isBlurred = opportunityView !== 'combined'
+                  && maxVisible !== Infinity
+                  && ((currentPage || 1) > 1 || index >= maxVisible);
 
                 return (
                   <GrantMatchCard
@@ -2119,15 +2234,17 @@ export default function DashboardPage({
             </div>
 
             {/* Pagination Controls */}
-            <Pagination
-              currentPage={currentPage || 1}
-              totalItems={processedGrants.length}
-              pageSize={pageSize}
-              onPageChange={handlePageChange}
-              onPageSizeChange={setPageSize}
-            />
+            {opportunityView !== 'combined' && (
+              <Pagination
+                currentPage={currentPage || 1}
+                totalItems={processedGrants.length}
+                pageSize={pageSize}
+                onPageChange={handlePageChange}
+                onPageSizeChange={setPageSize}
+              />
+            )}
           </div>
-        ) : (
+        ) : opportunityView === 'combined' ? null : (
           /* Empty State */
           <div
             style={{
@@ -2202,6 +2319,56 @@ export default function DashboardPage({
               </>
             )}
           </div>
+        )}
+
+        {opportunityView === 'combined' && (
+          <section className="grant-rfp-preview">
+            <div className="grant-rfp-preview-header">
+              <div>
+                <p className="rfp-eyebrow">PUBLIC PROCUREMENT</p>
+                <h2>Government RFPs &amp; Bids</h2>
+                <p>Recent solicitations alongside your grant results.</p>
+              </div>
+              <a className="grant-rfp-browse-link" href={getPublicRfpUrl()}>
+                Browse all RFPs <ArrowUpRight size={15} />
+              </a>
+            </div>
+
+            {featuredRfpsError && <div className="rfp-message rfp-error" role="alert">{featuredRfpsError}</div>}
+            {!featuredRfpsError && featuredRfpsLoading && <div className="rfp-message">Loading recent RFPs…</div>}
+            {!featuredRfpsError && !featuredRfpsLoading && rfpCardsToDisplay.length === 0 && (
+              <div className="rfp-message">No RFPs match this search. Try another keyword or browse all RFPs.</div>
+            )}
+            {!featuredRfpsError && !featuredRfpsLoading && rfpCardsToDisplay.length > 0 && (
+              <div className="rfp-card-list">
+                {rfpCardsToDisplay.map((rfp) => (
+                  <a className="rfp-list-card" href={getPublicRfpUrl(rfp.slug)} key={rfp.rfpId}>
+                    <div className="rfp-list-card-main">
+                      <div className="rfp-badge-row">
+                        <span className={`rfp-status-badge ${rfp.status === 'closed' ? 'is-closed' : 'is-open'}`}>
+                          {rfp.status === 'closed' ? 'Closed' : 'Open'}
+                        </span>
+                        <span className="rfp-source-badge">{rfp.source === 'sam.gov' ? 'SAM.gov' : 'GovSpend'}</span>
+                        {rfp.industryCategory && <span className="rfp-category-badge">{rfp.industryCategory}</span>}
+                      </div>
+                      <h3>{rfp.title}</h3>
+                      <p className="rfp-list-agency">{rfp.agency || rfp.department || 'Public agency'}</p>
+                      <div className="rfp-list-meta">
+                        <span><FileSearch size={14} /> {rfp.solicitationNumber || 'Solicitation number not listed'}</span>
+                        <span><MapPin size={14} /> {rfp.state || rfp.stateCode || 'Location not listed'}</span>
+                        <span><Building2 size={14} /> {rfp.agencyType || 'Agency level not listed'}</span>
+                      </div>
+                    </div>
+                    <div className="rfp-deadline">
+                      <span><Clock size={15} /> Due date</span>
+                      <strong>{formatRfpDeadline(rfp.dueDate)}</strong>
+                      <span className="rfp-card-link">View on GTC360 <ArrowUpRight size={14} /></span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
         )}
       </main>
 
