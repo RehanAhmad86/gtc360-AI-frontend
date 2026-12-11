@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Bookmark, Sparkles, Plus, Check, ArrowRight, Lock } from 'lucide-react';
 import { getGrantDestinationUrl, formatDueDate, extractAwardAmount } from '../../utils/grantFilters';
 import { userAPI } from '../../services/api';
@@ -30,6 +30,20 @@ export default function GrantMatchCard({
       return false;
     }
   });
+
+  useEffect(() => {
+    const syncBookmarkState = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(savedStorageKey) || '[]');
+        setIsBookmarked(saved.includes(grant.grant_id));
+      } catch {
+        setIsBookmarked(false);
+      }
+    };
+    syncBookmarkState();
+    window.addEventListener(savedEventName, syncBookmarkState);
+    return () => window.removeEventListener(savedEventName, syncBookmarkState);
+  }, [grant.grant_id, savedStorageKey, savedEventName]);
 
   const handleToggleBookmark = (e) => {
     e.preventDefault();

@@ -551,6 +551,7 @@ export const rfpIndustriesList = [
   { label: 'Translation & Interpretation', value: 'Translation & Interpretation' },
   { label: 'Printing/Mail & Office Supplies', value: 'Printing/Mail & Office Supplies' },
   { label: 'Food & Catering', value: 'Food & Catering' },
+  { label: 'General Procurement', value: 'General Procurement' },
   { label: 'Public Safety & Emergency', value: 'Public Safety & Emergency' },
   { label: 'Parks/Recreation & Tourism', value: 'Parks/Recreation & Tourism' },
   { label: 'Equipment & Industrial Supplies', value: 'Equipment & Industrial Supplies' },

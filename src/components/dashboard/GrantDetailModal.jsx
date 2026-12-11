@@ -153,8 +153,14 @@ export default function GrantDetailModal({
             <div style={{ fontSize: '11px', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '3px' }}>
               Due Date
             </div>
-            <div style={{ fontSize: '13px', fontWeight: '600', color: dueInfo.color || 'var(--navy)' }}>
-              {dueInfo.label}
+            <div
+              style={{
+                fontSize: '13px',
+                fontWeight: '600',
+                color: dueInfo.urgency === 'is-urgent' ? '#DC2626' : dueInfo.urgency === 'is-soon' ? '#B45309' : 'var(--navy)',
+              }}
+            >
+              {dueInfo.display}
             </div>
           </div>
 

@@ -259,6 +259,7 @@ export default function DashboardPage({
   const [rfpAiMatches, setRfpAiMatches] = useState([]);
   const [rfpAiLoading, setRfpAiLoading] = useState(false);
   const [rfpRetryTick, setRfpRetryTick] = useState(0);
+  const [rfpFacetStates, setRfpFacetStates] = useState([]);
 
   // AI Real-time Focus Matching
   const [customAIFocus, setCustomAIFocus] = useState('');
@@ -268,7 +269,7 @@ export default function DashboardPage({
   useEffect(() => {
     if (opportunityView !== 'combined' && opportunityView !== 'rfps') return undefined;
     if (opportunityView === 'rfps' && activeTab !== 'all') return undefined;
-    if (opportunityView === 'rfps' && customAIFocus.trim()) return undefined;
+    if (opportunityView === 'rfps' && (customAIFocus.trim() || (isUserAuthenticated && selectedSort === 'match-desc'))) return undefined;
 
     const controller = new AbortController();
     setFeaturedRfpsLoading(true);
@@ -290,10 +291,14 @@ export default function DashboardPage({
       page: opportunityView === 'rfps' ? (currentPage || 1) : 1,
       pageSize: rfpFetchLimit,
       sort: opportunityView === 'rfps' ? mapSortToRfpApi(selectedSort) : 'posted_desc',
+      includeFacets: opportunityView === 'rfps' && rfpFacetStates.length === 0 ? 'true' : '',
     }, controller.signal)
       .then((data) => {
         setFeaturedRfps((data.rfps || []).map(normalizeRfpToCardItem).filter(Boolean));
         setFeaturedRfpsTotal(typeof data.total === 'number' ? data.total : (data.rfps || []).length);
+        if (Array.isArray(data?.facets?.states) && data.facets.states.length > 0) {
+          setRfpFacetStates(data.facets.states);
+        }
       })
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') setFeaturedRfpsError(requestError.message);
@@ -833,7 +838,7 @@ export default function DashboardPage({
     let sourceItems = [];
     if (activeTab === 'saved') {
       sourceItems = savedRfpIds.map((id) => savedRfpItemsMap[id]).filter(Boolean);
-    } else if (activeTab === 'recommended' || customAIFocus.trim()) {
+    } else if (activeTab === 'recommended' || customAIFocus.trim() || (isUserAuthenticated && selectedSort === 'match-desc')) {
       sourceItems = activeTab === 'recommended' ? rfpRecommendedList : rfpAiMatches;
     } else {
       return [];
@@ -856,6 +861,7 @@ export default function DashboardPage({
     opportunityView,
     activeTab,
     customAIFocus,
+    isUserAuthenticated,
     activeKeyword,
     selectedRfpIndustry,
     selectedRfpAgencyType,
@@ -870,7 +876,11 @@ export default function DashboardPage({
     user,
   ]);
 
-  const usingLocalRfpDataset = opportunityView === 'rfps' && (activeTab !== 'all' || Boolean(customAIFocus.trim()));
+  const usingLocalRfpDataset = opportunityView === 'rfps' && (
+    activeTab !== 'all' ||
+    Boolean(customAIFocus.trim()) ||
+    (isUserAuthenticated && selectedSort === 'match-desc')
+  );
   const rfpDisplayTotal = usingLocalRfpDataset ? processedLocalRfps.length : featuredRfpsTotal;
   const rfpCardsToRender = useMemo(() => {
     if (opportunityView !== 'rfps') return [];
@@ -879,16 +889,24 @@ export default function DashboardPage({
     return processedLocalRfps.slice(startIndex, startIndex + pageSize);
   }, [opportunityView, usingLocalRfpDataset, featuredRfps, processedLocalRfps, currentPage, pageSize]);
 
+  const combinedRfpSource = useMemo(() => {
+    if (opportunityView !== 'combined') return [];
+    if (activeTab === 'saved') {
+      return savedRfpIds.map((id) => savedRfpItemsMap[id]).filter(Boolean);
+    }
+    return featuredRfps;
+  }, [opportunityView, activeTab, featuredRfps, savedRfpIds, savedRfpItemsMap]);
+
   const isCombinedViewLimited = opportunityView === 'combined'
     && Number.isFinite(permissions.maxVisibleResults);
   const combinedOpportunityLimit = permissions.maxVisibleResults;
   const combinedDisplayCounts = isCombinedViewLimited
-    ? getCombinedDisplayCounts(combinedOpportunityLimit, processedGrants.length, featuredRfps.length)
-    : { grantCount: paginatedGrants.length, rfpCount: featuredRfps.length };
+    ? getCombinedDisplayCounts(combinedOpportunityLimit, processedGrants.length, combinedRfpSource.length)
+    : { grantCount: paginatedGrants.length, rfpCount: combinedRfpSource.length };
   const grantCardsToDisplay = opportunityView === 'combined'
     ? processedGrants.slice(0, pageSize)
     : paginatedGrants;
-  const rfpCardsToDisplay = featuredRfps;
+  const rfpCardsToDisplay = combinedRfpSource;
   const combinedUnlockedCount = isCombinedViewLimited
     ? combinedDisplayCounts.grantCount + combinedDisplayCounts.rfpCount
     : grantCardsToDisplay.length + rfpCardsToDisplay.length;
@@ -963,7 +981,10 @@ export default function DashboardPage({
   const activeAgencyObj = agenciesList.find((a) => a.value === selectedAgency);
   const activeStatusObj = statusesList.find((s) => s.value === selectedStatus);
   const activeAwardObj = awardsList.find((w) => w.value === selectedAward);
-  const activeRfpStateObj = US_STATES_LOOKUP.find((s) => s.code === selectedRfpState);
+  const activeRfpStateLabel =
+    rfpFacetStates.find((st) => st.stateCode === selectedRfpState)?.state ||
+    US_STATES_LOOKUP.find((s) => s.code === selectedRfpState)?.name ||
+    selectedRfpState;
   const activeRfpStatusObj = rfpStatusesList.find((s) => s.value === selectedRfpStatus);
   const activeRfpSourceObj = rfpSourcesList.find((s) => s.value === selectedRfpSource);
 
@@ -1206,13 +1227,15 @@ export default function DashboardPage({
                   isOpen={openDropdown === 'rfpState'}
                   onToggle={() => setOpenDropdown(openDropdown === 'rfpState' ? '' : 'rfpState')}
                   selectedValue={selectedRfpState}
-                  displayLabel={activeRfpStateObj?.name || selectedRfpState}
+                  displayLabel={activeRfpStateLabel}
                   defaultLabel="All states"
                   icon={MapPin}
                   minWidth="220px"
                   options={[
                     { label: 'All states', value: '' },
-                    ...US_STATES_LOOKUP.map((st) => ({ label: st.name, value: st.code })),
+                    ...(rfpFacetStates.length > 0
+                      ? rfpFacetStates.map((st) => ({ label: st.state || st.stateCode, value: st.stateCode }))
+                      : US_STATES_LOOKUP.map((st) => ({ label: st.name, value: st.code }))),
                   ]}
                   isLockedForGuest={!isUserAuthenticated}
                   lockSubtitle="Unlock state jurisdiction filters"
@@ -2082,137 +2105,7 @@ export default function DashboardPage({
                   fontSize: '13.5px',
                 }}
               />
-              {opportunityView === 'rfps' && selectedRfpIndustry && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--line-brass)',
-                  color: 'var(--brass-text)',
-                  borderRadius: '9999px',
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                }}
-              >
-                <span>Industry: <b>{selectedRfpIndustry}</b></span>
-                <button
-                  type="button"
-                  onClick={() => handleClearFilter('rfpIndustry')}
-                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            )}
-
-            {opportunityView === 'rfps' && selectedRfpAgencyType && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--line-brass)',
-                  color: 'var(--brass-text)',
-                  borderRadius: '9999px',
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                }}
-              >
-                <span>Agency Level: <b>{selectedRfpAgencyType}</b></span>
-                <button
-                  type="button"
-                  onClick={() => handleClearFilter('rfpAgencyType')}
-                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            )}
-
-            {opportunityView === 'rfps' && selectedRfpState && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--line-brass)',
-                  color: 'var(--brass-text)',
-                  borderRadius: '9999px',
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                }}
-              >
-                <span>State: <b>{activeRfpStateObj?.name || selectedRfpState}</b></span>
-                <button
-                  type="button"
-                  onClick={() => handleClearFilter('rfpState')}
-                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            )}
-
-            {opportunityView === 'rfps' && selectedRfpStatus && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--line-brass)',
-                  color: 'var(--brass-text)',
-                  borderRadius: '9999px',
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                }}
-              >
-                <span>Status: <b>{activeRfpStatusObj?.label || selectedRfpStatus}</b></span>
-                <button
-                  type="button"
-                  onClick={() => handleClearFilter('rfpStatus')}
-                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            )}
-
-            {opportunityView === 'rfps' && selectedRfpSource && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--line-brass)',
-                  color: 'var(--brass-text)',
-                  borderRadius: '9999px',
-                  padding: '3px 10px',
-                  fontSize: '12px',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                }}
-              >
-                <span>Source: <b>{activeRfpSourceObj?.label || selectedRfpSource}</b></span>
-                <button
-                  type="button"
-                  onClick={() => handleClearFilter('rfpSource')}
-                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            )}
-
-            {customAIFocus && (
+              {customAIFocus && (
                 <button
                   type="button"
                   onClick={() => setCustomAIFocus('')}
@@ -2844,7 +2737,7 @@ export default function DashboardPage({
                   boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                 }}
               >
-                <span>State: <b>{activeRfpStateObj?.name || selectedRfpState}</b></span>
+                <span>State: <b>{activeRfpStateLabel}</b></span>
                 <button
                   type="button"
                   onClick={() => handleClearFilter('rfpState')}
