@@ -1,7 +1,8 @@
 /**
- * GTC 360 Unified Grant Dictionaries, Scoring Engine & Routing Utilities
+ * GTC 360 Unified Grant & RFP Dictionaries, Scoring Engine & Routing Utilities
  * Aligned 100% with PHP search engine and MongoDB dataset.
  */
+import { getPublicRfpUrl } from './rfpLinks';
 
 // Category Keyword Mappings from PHP $category_lookup
 export const categoryLookup = {
@@ -189,6 +190,10 @@ export function slugify(text) {
  */
 export function getGrantDestinationUrl(grant) {
   if (!grant) return 'https://gtc360.com/grants/';
+  if (grant.opportunity_type === 'rfp') {
+    if (grant.slug) return getPublicRfpUrl(grant.slug);
+    return grant.rfpUrl || getPublicRfpUrl();
+  }
   const isCalifornia = grant.source === 'california';
   const slug = slugify(grant.title);
   let id = (grant.grant_id || grant.opp_number || '').toString().trim();
@@ -519,4 +524,168 @@ export function filterAndScoreGrants(grants = [], filters = {}) {
       ...item.grant,
       calculatedFit: item.calculatedFit,
     }));
+}
+
+// ─── RFP Filter Dictionaries & Normalization Utilities ────────────────────────
+
+export const rfpIndustriesList = [
+  { label: 'All industries', value: '' },
+  { label: 'Information Technology & Software', value: 'Information Technology & Software' },
+  { label: 'Cybersecurity & Security', value: 'Cybersecurity & Security' },
+  { label: 'Construction & Infrastructure', value: 'Construction & Infrastructure' },
+  { label: 'Architecture & Engineering', value: 'Architecture & Engineering' },
+  { label: 'Water/Wastewater & Utilities', value: 'Water/Wastewater & Utilities' },
+  { label: 'Electrical/Plumbing & HVAC', value: 'Electrical/Plumbing & HVAC' },
+  { label: 'Transportation & Fleet', value: 'Transportation & Fleet' },
+  { label: 'Healthcare & Medical', value: 'Healthcare & Medical' },
+  { label: 'Environmental & Waste', value: 'Environmental & Waste' },
+  { label: 'Energy & Solar', value: 'Energy & Solar' },
+  { label: 'Janitorial & Facilities', value: 'Janitorial & Facilities' },
+  { label: 'Marketing & Communications', value: 'Marketing & Communications' },
+  { label: 'Auditing/Finance & Accounting', value: 'Auditing/Finance & Accounting' },
+  { label: 'Legal & Compliance', value: 'Legal & Compliance' },
+  { label: 'Staffing/HR & Recruiting', value: 'Staffing/HR & Recruiting' },
+  { label: 'Education & Training', value: 'Education & Training' },
+  { label: 'Management & Strategy Consulting', value: 'Management & Strategy Consulting' },
+  { label: 'Social & Human Services', value: 'Social & Human Services' },
+  { label: 'Translation & Interpretation', value: 'Translation & Interpretation' },
+  { label: 'Printing/Mail & Office Supplies', value: 'Printing/Mail & Office Supplies' },
+  { label: 'Food & Catering', value: 'Food & Catering' },
+  { label: 'Public Safety & Emergency', value: 'Public Safety & Emergency' },
+  { label: 'Parks/Recreation & Tourism', value: 'Parks/Recreation & Tourism' },
+  { label: 'Equipment & Industrial Supplies', value: 'Equipment & Industrial Supplies' },
+];
+
+export const rfpAgencyTypesList = [
+  { label: 'All agency levels', value: '' },
+  { label: 'Federal', value: 'Federal' },
+  { label: 'State & Local', value: 'State & Local' },
+  { label: 'Higher Education', value: 'Higher Education' },
+  { label: 'K-12 School', value: 'K-12 School' },
+];
+
+export const rfpStatusesList = [
+  { label: 'All statuses', value: '' },
+  { label: 'Open / Active', value: 'open' },
+  { label: 'Closed', value: 'closed' },
+];
+
+export const rfpSourcesList = [
+  { label: 'All sources', value: '' },
+  { label: 'GovSpend', value: 'govspend' },
+  { label: 'SAM.gov', value: 'sam.gov' },
+];
+
+export function mapSortToRfpApi(sort) {
+  if (sort === 'deadline-asc') return 'deadline_asc';
+  if (sort === 'deadline-desc') return 'deadline_desc';
+  return 'posted_desc';
+}
+
+export function normalizeRfpToCardItem(rfp) {
+  if (!rfp) return null;
+  if (rfp.opportunity_type === 'rfp' && rfp.grant_id) return rfp;
+  const rfpId = String(rfp.rfpId || rfp.grant_id || rfp.slug || rfp._id || '').trim();
+  const stateDisplay = rfp.state || rfp.stateCode || '';
+  const industry = rfp.industryCategory || '';
+  const fallbackOverview = [
+    industry ? `Procurement solicitation in ${industry}` : 'Government RFP / bid solicitation',
+    stateDisplay ? `Location: ${stateDisplay}` : '',
+    rfp.agencyType ? `Agency Level: ${rfp.agencyType}` : '',
+  ].filter(Boolean).join('. ') + '.';
+
+  return {
+    grant_id: rfpId,
+    rfpId,
+    opportunity_type: 'rfp',
+    title: rfp.title || 'Untitled RFP Opportunity',
+    agency: rfp.agency || rfp.department || 'Public Agency',
+    agency_code: rfp.agencyType || (rfp.source === 'sam.gov' ? 'SAM.gov' : 'GovSpend'),
+    opp_number: rfp.solicitationNumber || rfpId,
+    open_date: rfp.publishDate || rfp.open_date || '',
+    close_date: rfp.dueDate || rfp.close_date || '',
+    opp_status: rfp.status || rfp.opp_status || 'open',
+    description: rfp.overview || rfp.description || fallbackOverview,
+    source: rfp.source || 'govspend',
+    slug: rfp.slug || '',
+    state: rfp.state || '',
+    stateCode: rfp.stateCode || '',
+    industryCategory: industry,
+    agencyType: rfp.agencyType || '',
+    rfpUrl: rfp.rfpUrl || '',
+    score: typeof rfp.score === 'number' ? rfp.score : null,
+    calculatedFit: typeof rfp.calculatedFit === 'number' ? rfp.calculatedFit : null,
+  };
+}
+
+export function filterAndScoreRfpItems(items = [], filters = {}) {
+  const {
+    keyword = '',
+    industry = '',
+    agencyType = '',
+    state = '',
+    status = '',
+    source = '',
+    sort = 'posted-desc',
+  } = filters;
+
+  const rawKw = (keyword || '').trim().toLowerCase();
+  const tokens = rawKw ? rawKw.split(/\s+/).filter(Boolean) : [];
+  const stateLower = (state || '').trim().toLowerCase();
+
+  return items
+    .map((raw) => normalizeRfpToCardItem(raw))
+    .filter(Boolean)
+    .map((item) => {
+      if (industry && item.industryCategory !== industry) return null;
+      if (agencyType && item.agencyType !== agencyType) return null;
+      if (stateLower) {
+        const sc = (item.stateCode || '').toLowerCase();
+        const sn = (item.state || '').toLowerCase();
+        if (sc !== stateLower && sn !== stateLower) return null;
+      }
+      if (status && (item.opp_status || '').toLowerCase() !== status.toLowerCase()) return null;
+      if (source && (item.source || '').toLowerCase() !== source.toLowerCase()) return null;
+
+      let searchScore = 0;
+      if (tokens.length > 0) {
+        const hay = `${item.title} ${item.agency} ${item.opp_number} ${item.industryCategory} ${item.state} ${item.description}`.toLowerCase();
+        const matched = tokens.filter((t) => hay.includes(t)).length;
+        const required = tokens.length === 1 ? 1 : Math.max(2, tokens.length - 1);
+        if (matched < required && !hay.includes(rawKw)) return null;
+        searchScore = hay.includes(rawKw) ? 100 : Math.round((matched / tokens.length) * 80);
+      }
+
+      const calculatedFit = typeof item.score === 'number'
+        ? Math.round(item.score)
+        : (searchScore > 0 ? Math.min(98, Math.max(70, 70 + Math.round(searchScore / 5))) : null);
+
+      return { item, searchScore, calculatedFit };
+    })
+    .filter(Boolean)
+    .sort((a, b) => {
+      if (sort === 'match-desc') {
+        return (b.calculatedFit || 0) - (a.calculatedFit || 0);
+      }
+      if (rawKw && b.searchScore !== a.searchScore) {
+        return b.searchScore - a.searchScore;
+      }
+      const getTs = (d) => {
+        if (!d) return null;
+        const ts = new Date(d).getTime();
+        return Number.isNaN(ts) ? null : ts;
+      };
+      if (sort === 'deadline-asc' || sort === 'deadline-desc') {
+        const tsA = getTs(a.item.close_date);
+        const tsB = getTs(b.item.close_date);
+        if (tsA === null && tsB === null) return 0;
+        if (tsA === null) return 1;
+        if (tsB === null) return -1;
+        return sort === 'deadline-asc' ? tsA - tsB : tsB - tsA;
+      }
+      const openA = getTs(a.item.open_date) || 0;
+      const openB = getTs(b.item.open_date) || 0;
+      return openB - openA;
+    })
+    .map(({ item, calculatedFit }) => ({ ...item, calculatedFit }));
 }

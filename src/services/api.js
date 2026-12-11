@@ -154,6 +154,11 @@ export const matchingAPI = {
     return res.data;
   },
 
+  getRfpMatches: async (params = {}) => {
+    const res = await apiClient.post('/match-rfps', params);
+    return res.data;
+  },
+
   compareGrants: async (grantIds) => {
     const res = await apiClient.post('/grants/compare', { grant_ids: grantIds });
     return res.data.grants || [];

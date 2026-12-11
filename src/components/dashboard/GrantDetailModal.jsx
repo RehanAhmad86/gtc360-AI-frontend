@@ -11,14 +11,20 @@ export default function GrantDetailModal({
 }) {
   if (!isOpen || !grant) return null;
 
+  const isRfp = grant.opportunity_type === 'rfp';
   const destinationUrl = getGrantDestinationUrl(grant);
   const dueInfo = formatDueDate(grant.close_date);
   const awardAmount = extractAwardAmount(grant);
 
-  const title = grant.title || 'Public Funding Opportunity';
+  const title = grant.title || (isRfp ? 'Government RFP / Bid Solicitation' : 'Public Funding Opportunity');
   const agency = grant.agency || 'Federal / State Agency';
   const oppNumber = grant.opp_number || grant.grant_id || '';
-  const description = grant.description || 'Public grant funding solicitation indexed from official government portals.';
+  const description = grant.description || (isRfp
+    ? 'Government procurement solicitation indexed from official federal, state, local, and education portals.'
+    : 'Public grant funding solicitation indexed from official government portals.');
+  const sourceLabel = isRfp
+    ? (grant.source === 'sam.gov' ? 'SAM.gov Official' : 'GovSpend Procurement')
+    : (grant.source === 'california' ? 'California State Portal' : 'Grants.gov Official');
 
   return (
     <div
@@ -102,7 +108,7 @@ export default function GrantDetailModal({
                 textTransform: 'uppercase',
               }}
             >
-              {grant.source === 'california' ? 'California State Portal' : 'Grants.gov Official'}
+              {sourceLabel}
             </span>
             {oppNumber && (
               <span style={{ fontSize: '12px', fontFamily: 'monospace', color: '#94A3B8' }}>
@@ -154,10 +160,10 @@ export default function GrantDetailModal({
 
           <div>
             <div style={{ fontSize: '11px', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '3px' }}>
-              Estimated Award
+              {isRfp ? 'Location' : 'Estimated Award'}
             </div>
             <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--navy)' }}>
-              {awardAmount || 'See Guidelines'}
+              {isRfp ? (grant.state || grant.stateCode || grant.agencyType || 'United States') : (awardAmount || 'See Guidelines')}
             </div>
           </div>
         </div>
@@ -256,7 +262,9 @@ export default function GrantDetailModal({
               </h3>
 
               <p style={{ fontSize: '13px', color: '#64748B', maxWidth: '440px', marginBottom: '16px', lineHeight: '1.5' }}>
-                CFDA taxonomies, complete eligibility guidelines, award ceilings, and direct portal application links require a free Explorer account.
+                {isRfp
+                  ? 'Full solicitation scopes, procurement agency contacts, industry classifications, and direct bid portal links require a free Explorer account.'
+                  : 'CFDA taxonomies, complete eligibility guidelines, award ceilings, and direct portal application links require a free Explorer account.'}
               </p>
 
               <button
@@ -326,7 +334,7 @@ export default function GrantDetailModal({
                 onMouseOver={(e) => (e.currentTarget.style.background = 'var(--brass-fill)')}
                 onMouseOut={(e) => (e.currentTarget.style.background = 'var(--brass)')}
               >
-                <span>Open Official Application Portal</span>
+                <span>{isRfp ? 'View Official RFP Listing' : 'Open Official Application Portal'}</span>
                 <ExternalLink size={14} />
               </a>
             </div>

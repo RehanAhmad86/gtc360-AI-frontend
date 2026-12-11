@@ -18,9 +18,13 @@ export default function GrantMatchCard({
   maxSavedAllowed = 5,
   onPlanLimitReached = () => {},
 }) {
+  const isRfp = grant.opportunity_type === 'rfp';
+  const savedStorageKey = isRfp ? 'gtc360_saved_rfps' : 'gtc360_saved_grants';
+  const savedEventName = isRfp ? 'gtc360_saved_rfps_change' : 'gtc360_saved_change';
+
   const [isBookmarked, setIsBookmarked] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('gtc360_saved_grants') || '[]');
+      const saved = JSON.parse(localStorage.getItem(savedStorageKey) || '[]');
       return saved.includes(grant.grant_id);
     } catch {
       return false;
@@ -37,11 +41,18 @@ export default function GrantMatchCard({
     }
 
     try {
-      const saved = JSON.parse(localStorage.getItem('gtc360_saved_grants') || '[]');
+      const saved = JSON.parse(localStorage.getItem(savedStorageKey) || '[]');
       let updated;
       if (saved.includes(grant.grant_id)) {
         updated = saved.filter((id) => id !== grant.grant_id);
         setIsBookmarked(false);
+        if (isRfp) {
+          try {
+            const itemsMap = JSON.parse(localStorage.getItem('gtc360_saved_rfp_items') || '{}');
+            delete itemsMap[grant.grant_id];
+            localStorage.setItem('gtc360_saved_rfp_items', JSON.stringify(itemsMap));
+          } catch {}
+        }
       } else {
         if (maxSavedAllowed !== Infinity && saved.length >= maxSavedAllowed) {
           onPlanLimitReached({
@@ -52,12 +63,21 @@ export default function GrantMatchCard({
         }
         updated = [...saved, grant.grant_id];
         setIsBookmarked(true);
+        if (isRfp) {
+          try {
+            const itemsMap = JSON.parse(localStorage.getItem('gtc360_saved_rfp_items') || '{}');
+            itemsMap[grant.grant_id] = grant;
+            localStorage.setItem('gtc360_saved_rfp_items', JSON.stringify(itemsMap));
+          } catch {}
+        }
       }
-      localStorage.setItem('gtc360_saved_grants', JSON.stringify(updated));
-      window.dispatchEvent(new Event('gtc360_saved_change'));
+      localStorage.setItem(savedStorageKey, JSON.stringify(updated));
+      window.dispatchEvent(new Event(savedEventName));
 
-      // Sync with backend DB if authenticated
-      userAPI.toggleSavedGrant(grant.grant_id).catch(() => {});
+      // Sync with backend DB if authenticated Grant
+      if (!isRfp) {
+        userAPI.toggleSavedGrant(grant.grant_id).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
     }
@@ -83,10 +103,14 @@ export default function GrantMatchCard({
   const fitScore = typeof rawFit === 'number' ? rawFit : null;
   const displayAIMatch = showAIMatch && fitScore !== null && !isGuest;
 
-  const grantTitle = grant.title || 'Untitled Funding Opportunity';
+  const grantTitle = grant.title || (isRfp ? 'Untitled RFP Opportunity' : 'Untitled Funding Opportunity');
   const agencyName = grant.agency || 'Public Agency';
   const oppNumber = grant.opp_number || grant.grant_id || '';
-  const focusLabel = activeFocus || (grant.agency_code ? grant.agency_code : 'Public Solicitations');
+  const focusLabel = activeFocus || (isRfp ? (grant.industryCategory || grant.agencyType || 'Public Solicitations') : (grant.agency_code || 'Public Solicitations'));
+  const metricLabel = isRfp ? 'Location' : 'Award';
+  const metricValue = isRfp ? (grant.state || grant.stateCode || grant.agencyType || 'National') : awardAmount;
+  const sourcePillText = isRfp ? (grant.source === 'sam.gov' ? 'RFP · SAM.GOV' : 'RFP · GOVSPEND') : 'DISCOVERED';
+  const ctaLabel = isRfp ? 'View RFP' : 'View grant';
 
   // --- LIST VIEW (Executive High-Contrast Row) ---
   if (viewMode === 'list') {
@@ -246,8 +270,24 @@ export default function GrantMatchCard({
                   textTransform: 'uppercase',
                 }}
               >
-                DISCOVERED
+                {sourcePillText}
               </span>
+
+              {isRfp && grant.industryCategory && (
+                <span
+                  style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    color: 'var(--navy)',
+                    borderRadius: '4px',
+                    padding: '2px 6px',
+                    fontSize: '10.5px',
+                    fontWeight: '600',
+                  }}
+                >
+                  {grant.industryCategory}
+                </span>
+              )}
 
               {displayAIMatch && (
                 <span style={{ fontSize: '12px', color: '#64748B' }}>
@@ -279,13 +319,13 @@ export default function GrantMatchCard({
               flexShrink: 0,
             }}
           >
-            {/* Award Amount Column */}
-            <div style={{ textAlign: 'right', minWidth: '85px' }}>
-              <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--navy)' }}>
-                {awardAmount}
+            {/* Award / Location Column */}
+            <div style={{ textAlign: 'right', minWidth: '85px', maxWidth: '140px' }}>
+              <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--navy)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {metricValue}
               </div>
               <div style={{ fontSize: '11px', color: '#94A3B8', textTransform: 'uppercase', fontWeight: '500' }}>
-                Award
+                {metricLabel}
               </div>
             </div>
 
@@ -376,7 +416,7 @@ export default function GrantMatchCard({
               onMouseOver={(e) => (e.currentTarget.style.background = 'var(--brass-fill)')}
               onMouseOut={(e) => (e.currentTarget.style.background = 'var(--brass)')}
             >
-              <span>View grant</span>
+              <span>{ctaLabel}</span>
               <ArrowRight size={13} />
             </a>
           </div>
@@ -602,10 +642,10 @@ export default function GrantMatchCard({
           >
             <div>
               <div style={{ fontSize: '11px', color: '#94A3B8', textTransform: 'uppercase', fontWeight: '500' }}>
-                Award
+                {metricLabel}
               </div>
-              <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--navy)', marginTop: '2px' }}>
-                {awardAmount}
+              <div style={{ fontSize: '13.5px', fontWeight: '700', color: 'var(--navy)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '140px' }}>
+                {metricValue}
               </div>
             </div>
             <div>
@@ -681,7 +721,7 @@ export default function GrantMatchCard({
             onMouseOver={(e) => (e.currentTarget.style.background = 'var(--brass-fill)')}
             onMouseOut={(e) => (e.currentTarget.style.background = 'var(--brass)')}
           >
-            <span>View grant</span>
+            <span>{ctaLabel}</span>
             <ArrowRight size={13} />
           </a>
         </div>

@@ -15,8 +15,9 @@ import GrantDetailModal from '../components/dashboard/GrantDetailModal';
 import PaymentComingSoonModal from '../components/modals/PaymentComingSoonModal';
 import { getLocalGuestQuota, syncGuestQuota, recordSearch, getFreeMonthlySearchQuota, canPerformSearch } from '../services/searchQuota';
 import { getPlanPermissions, getUserPlanId, formatPlanName } from '../utils/planPermissions';
+import { matchingAPI } from '../services/api';
 import { rfpsAPI } from '../services/rfps';
-import { getPublicRfpUrl } from '../utils/rfpLinks';
+import { US_STATES_LOOKUP } from './PreferencesPage';
 
 import {
   categoriesList,
@@ -27,13 +28,157 @@ import {
   sortOptions,
   filterAndScoreGrants,
   isGrantActiveOrUpcoming,
+  rfpIndustriesList,
+  rfpAgencyTypesList,
+  rfpStatusesList,
+  rfpSourcesList,
+  mapSortToRfpApi,
+  normalizeRfpToCardItem,
+  filterAndScoreRfpItems,
 } from '../utils/grantFilters';
 
-function formatRfpDeadline(value) {
-  if (!value) return 'No deadline listed';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'No deadline listed';
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+function HeroFilterDropdown({
+  isOpen,
+  onToggle,
+  selectedValue,
+  displayLabel,
+  defaultLabel,
+  icon: Icon,
+  options,
+  onSelect,
+  onClear,
+  isLockedForGuest = false,
+  lockSubtitle = 'Unlock filters',
+  onGuestUnlock = () => {},
+  minWidth = '220px',
+}) {
+  return (
+    <div className="gtc-filter-pill-container" style={{ position: 'relative' }}>
+      <button
+        type="button"
+        onClick={onToggle}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          background: selectedValue ? 'rgba(149, 128, 100, 0.28)' : 'rgba(255, 255, 255, 0.08)',
+          border: selectedValue ? '1px solid var(--brass-light)' : '1px solid rgba(255, 255, 255, 0.15)',
+          color: selectedValue ? 'var(--brass-light)' : 'rgba(255, 255, 255, 0.85)',
+          borderRadius: '9999px',
+          padding: '6px 14px',
+          fontSize: '12.5px',
+          fontWeight: '500',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
+        }}
+      >
+        <Icon size={12} style={{ color: 'var(--brass-light)' }} />
+        <span>{displayLabel || defaultLabel}</span>
+        {selectedValue ? (
+          <span
+            onClick={(e) => {
+              e.stopPropagation();
+              onClear();
+            }}
+            style={{ marginLeft: '2px', display: 'grid', placeItems: 'center' }}
+          >
+            <X size={11} />
+          </span>
+        ) : (
+          <ChevronDown size={12} />
+        )}
+      </button>
+
+      {isOpen && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '110%',
+            left: 0,
+            zIndex: 60,
+            background: '#0E1F35',
+            border: '1px solid rgba(255, 255, 255, 0.2)',
+            borderRadius: '8px',
+            boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
+            padding: '6px',
+            minWidth,
+            maxHeight: '260px',
+            overflowY: isLockedForGuest ? 'hidden' : 'auto',
+            overflowX: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              filter: isLockedForGuest ? 'blur(3.5px)' : 'none',
+              opacity: isLockedForGuest ? 0.65 : 1,
+              pointerEvents: isLockedForGuest ? 'none' : 'auto',
+              userSelect: isLockedForGuest ? 'none' : 'auto',
+            }}
+          >
+            {options.map((opt) => (
+              <div
+                key={opt.value || opt.label}
+                onClick={() => onSelect(opt)}
+                style={{
+                  padding: '6px 12px',
+                  fontSize: '12.5px',
+                  color: selectedValue === opt.value ? 'var(--brass-light)' : '#FFFFFF',
+                  fontWeight: selectedValue === opt.value ? '600' : '400',
+                  cursor: 'pointer',
+                  borderRadius: '4px',
+                }}
+                onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                onMouseOut={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                {opt.label}
+              </div>
+            ))}
+          </div>
+
+          {isLockedForGuest && (
+            <div
+              onClick={onGuestUnlock}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 10,
+                background: 'rgba(14, 31, 53, 0.55)',
+                backdropFilter: 'blur(1px)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '16px',
+                cursor: 'pointer',
+                textAlign: 'center',
+              }}
+            >
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: 'var(--brass)',
+                  color: '#FFFFFF',
+                  borderRadius: '9999px',
+                  padding: '6px 14px',
+                  fontSize: '11.5px',
+                  fontWeight: '700',
+                  boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
+                }}
+              >
+                <Lock size={12} />
+                <span>Sign In to Filter</span>
+              </div>
+              <span style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.8)', marginTop: '8px', lineHeight: 1.3 }}>
+                {lockSubtitle}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function getCombinedDisplayCounts(limit, grantCountAvailable, rfpCountAvailable) {
@@ -75,12 +220,19 @@ export default function DashboardPage({
   const [freeMonthlyQuota, setFreeMonthlyQuota] = useState(() => getFreeMonthlySearchQuota());
 
   // 1. Sync State with URL Query Parameters (Strictly blocked if quota reached)
+  const rawViewParam = searchParams.get('view');
+  const initialOpportunityView = (rawViewParam === 'rfps' || rawViewParam === 'combined') ? rawViewParam : 'grants';
   const initialKeyword = userCanSearch ? (searchParams.get('grant_keyword') || searchParams.get('search') || '') : '';
   const initialCategory = userCanSearch ? (searchParams.get('grant_category') || '') : '';
   const initialEligibility = userCanSearch ? (searchParams.get('grant_eligibility') || '') : '';
   const initialAgency = userCanSearch ? (searchParams.get('grant_agency') || '') : '';
   const initialStatus = userCanSearch ? (searchParams.get('grant_status') || '') : '';
   const initialAward = userCanSearch ? (searchParams.get('grant_award') || '') : '';
+  const initialRfpIndustry = userCanSearch ? (searchParams.get('rfp_industry') || '') : '';
+  const initialRfpAgencyType = userCanSearch ? (searchParams.get('rfp_agency_type') || '') : '';
+  const initialRfpState = userCanSearch ? (searchParams.get('rfp_state') || '') : '';
+  const initialRfpStatus = userCanSearch ? (searchParams.get('rfp_status') || '') : '';
+  const initialRfpSource = userCanSearch ? (searchParams.get('rfp_source') || '') : '';
   const initialSort = searchParams.get('grant_sort') || 'posted-desc';
 
   const [keywordInput, setKeywordInput] = useState(initialKeyword);
@@ -90,35 +242,59 @@ export default function DashboardPage({
   const [selectedAgency, setSelectedAgency] = useState(initialAgency);
   const [selectedStatus, setSelectedStatus] = useState(initialStatus);
   const [selectedAward, setSelectedAward] = useState(initialAward);
+  const [selectedRfpIndustry, setSelectedRfpIndustry] = useState(initialRfpIndustry);
+  const [selectedRfpAgencyType, setSelectedRfpAgencyType] = useState(initialRfpAgencyType);
+  const [selectedRfpState, setSelectedRfpState] = useState(initialRfpState);
+  const [selectedRfpStatus, setSelectedRfpStatus] = useState(initialRfpStatus);
+  const [selectedRfpSource, setSelectedRfpSource] = useState(initialRfpSource);
   const [selectedSort, setSelectedSort] = useState(initialSort);
 
   // Tab: 'all' | 'recommended' | 'saved'
   const [activeTab, setActiveTab] = useState('all');
-  const [opportunityView, setOpportunityView] = useState('grants');
+  const [opportunityView, setOpportunityView] = useState(initialOpportunityView);
   const [featuredRfps, setFeaturedRfps] = useState([]);
+  const [featuredRfpsTotal, setFeaturedRfpsTotal] = useState(0);
   const [featuredRfpsLoading, setFeaturedRfpsLoading] = useState(false);
   const [featuredRfpsError, setFeaturedRfpsError] = useState('');
+  const [rfpAiMatches, setRfpAiMatches] = useState([]);
+  const [rfpAiLoading, setRfpAiLoading] = useState(false);
+  const [rfpRetryTick, setRfpRetryTick] = useState(0);
 
   // AI Real-time Focus Matching
   const [customAIFocus, setCustomAIFocus] = useState('');
   const [isFocusInputOpen, setIsFocusInputOpen] = useState(false);
 
+  // Fetch paginated RFPs for 'combined' or 'rfps' view (directory listing)
   useEffect(() => {
-    if (opportunityView !== 'combined') return undefined;
+    if (opportunityView !== 'combined' && opportunityView !== 'rfps') return undefined;
+    if (opportunityView === 'rfps' && activeTab !== 'all') return undefined;
+    if (opportunityView === 'rfps' && customAIFocus.trim()) return undefined;
 
     const controller = new AbortController();
     setFeaturedRfpsLoading(true);
     setFeaturedRfpsError('');
-    const rfpFetchLimit = Number.isFinite(permissions.maxVisibleResults)
-      ? Math.max(pageSize, permissions.maxVisibleResults)
-      : pageSize;
+    const hasSearchQuota = canPerformSearch(user);
+    const rfpFetchLimit = opportunityView === 'rfps'
+      ? pageSize
+      : (Number.isFinite(permissions.maxVisibleResults)
+        ? Math.max(pageSize, permissions.maxVisibleResults)
+        : pageSize);
+
     rfpsAPI.list({
-      q: activeKeyword,
-      page: 1,
+      q: hasSearchQuota ? activeKeyword : '',
+      industry: opportunityView === 'rfps' && hasSearchQuota ? selectedRfpIndustry : '',
+      agencyType: opportunityView === 'rfps' && hasSearchQuota ? selectedRfpAgencyType : '',
+      state: opportunityView === 'rfps' && hasSearchQuota ? selectedRfpState : '',
+      status: opportunityView === 'rfps' && hasSearchQuota ? selectedRfpStatus : '',
+      source: opportunityView === 'rfps' && hasSearchQuota ? selectedRfpSource : '',
+      page: opportunityView === 'rfps' ? (currentPage || 1) : 1,
       pageSize: rfpFetchLimit,
-      sort: 'posted_desc',
+      sort: opportunityView === 'rfps' ? mapSortToRfpApi(selectedSort) : 'posted_desc',
     }, controller.signal)
-      .then((data) => setFeaturedRfps(data.rfps))
+      .then((data) => {
+        setFeaturedRfps((data.rfps || []).map(normalizeRfpToCardItem).filter(Boolean));
+        setFeaturedRfpsTotal(typeof data.total === 'number' ? data.total : (data.rfps || []).length);
+      })
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') setFeaturedRfpsError(requestError.message);
       })
@@ -127,7 +303,56 @@ export default function DashboardPage({
       });
 
     return () => controller.abort();
-  }, [opportunityView, activeKeyword, permissions.maxVisibleResults, pageSize]);
+  }, [
+    opportunityView,
+    activeTab,
+    activeKeyword,
+    selectedRfpIndustry,
+    selectedRfpAgencyType,
+    selectedRfpState,
+    selectedRfpStatus,
+    selectedRfpSource,
+    selectedSort,
+    currentPage,
+    pageSize,
+    customAIFocus,
+    permissions.maxVisibleResults,
+    user,
+    rfpRetryTick,
+  ]);
+
+  // Fetch AI vector-scored RFPs when authenticated in 'rfps' mode (or AI focus active)
+  useEffect(() => {
+    if (opportunityView !== 'rfps' || !isUserAuthenticated) return undefined;
+
+    let cancelled = false;
+    const focusTerm = customAIFocus.trim();
+    const timer = setTimeout(() => {
+      setRfpAiLoading(true);
+      const basePrefs = user?.preferences ? { ...user.preferences } : {};
+      const mergedPrefs = focusTerm ? { ...basePrefs, customKeywords: focusTerm } : basePrefs;
+      matchingAPI.getRfpMatches({
+        userId: user?._id || user?.id || null,
+        preferences: mergedPrefs,
+        top_k: 5000,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setRfpAiMatches((res?.matches || []).map(normalizeRfpToCardItem).filter(Boolean));
+        })
+        .catch((err) => {
+          console.error('Failed to fetch AI RFP matches:', err);
+        })
+        .finally(() => {
+          if (!cancelled) setRfpAiLoading(false);
+        });
+    }, focusTerm ? 280 : 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [opportunityView, isUserAuthenticated, user, customAIFocus]);
 
   // View Mode: 'list' (default matching Granted AI screenshot) | 'grid'
   const [viewMode, setViewMode] = useState(() => {
@@ -140,11 +365,17 @@ export default function DashboardPage({
   };
 
   // Dropdown open states for filter pills
-  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
-  const [isEligibilityOpen, setIsEligibilityOpen] = useState(false);
-  const [isAgencyOpen, setIsAgencyOpen] = useState(false);
-  const [isStatusOpen, setIsStatusOpen] = useState(false);
-  const [isAwardOpen, setIsAwardOpen] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState('');
+  const isCategoryOpen = openDropdown === 'category';
+  const isEligibilityOpen = openDropdown === 'eligibility';
+  const isAgencyOpen = openDropdown === 'agency';
+  const isStatusOpen = openDropdown === 'status';
+  const isAwardOpen = openDropdown === 'award';
+  const setIsCategoryOpen = (v) => setOpenDropdown(v ? 'category' : '');
+  const setIsEligibilityOpen = (v) => setOpenDropdown(v ? 'eligibility' : '');
+  const setIsAgencyOpen = (v) => setOpenDropdown(v ? 'agency' : '');
+  const setIsStatusOpen = (v) => setOpenDropdown(v ? 'status' : '');
+  const setIsAwardOpen = (v) => setOpenDropdown(v ? 'award' : '');
 
 
   // Payment coming soon upgrade modal state
@@ -185,10 +416,19 @@ export default function DashboardPage({
         searchParams.get('grant_eligibility') ||
         searchParams.get('grant_agency') ||
         searchParams.get('grant_status') ||
-        searchParams.get('grant_award')
+        searchParams.get('grant_award') ||
+        searchParams.get('rfp_industry') ||
+        searchParams.get('rfp_agency_type') ||
+        searchParams.get('rfp_state') ||
+        searchParams.get('rfp_status') ||
+        searchParams.get('rfp_source')
       );
       if (hasSearchFilters) {
-        setSearchParams(new URLSearchParams(), { replace: true });
+        const nextParams = new URLSearchParams();
+        if (opportunityView === 'rfps' || opportunityView === 'combined') {
+          nextParams.set('view', opportunityView);
+        }
+        setSearchParams(nextParams, { replace: true });
         setActiveKeyword('');
         setKeywordInput('');
         setSelectedCategory('');
@@ -196,6 +436,11 @@ export default function DashboardPage({
         setSelectedAgency('');
         setSelectedStatus('');
         setSelectedAward('');
+        setSelectedRfpIndustry('');
+        setSelectedRfpAgencyType('');
+        setSelectedRfpState('');
+        setSelectedRfpStatus('');
+        setSelectedRfpSource('');
         if (!isUserAuthenticated) {
           setGuestModalReason('limit_reached');
           setGuestModalGrantTitle('Public Opportunity Search');
@@ -207,7 +452,7 @@ export default function DashboardPage({
         }
       }
     }
-  }, [searchParams, user, isUserAuthenticated, currentPlanId]);
+  }, [searchParams, user, isUserAuthenticated, currentPlanId, opportunityView]);
 
   // Timed signup popup for unauthenticated visitors: fires after 6 seconds (client: 5 to 7 seconds)
   useEffect(() => {
@@ -224,12 +469,26 @@ export default function DashboardPage({
     return () => clearTimeout(timer);
   }, [isUserAuthenticated]);
 
-  // Saved / Bookmarked Grants from localStorage
+  // Saved / Bookmarked Grants & RFPs from localStorage
   const [savedGrantIds, setSavedGrantIds] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('gtc360_saved_grants') || '[]');
     } catch {
       return [];
+    }
+  });
+  const [savedRfpIds, setSavedRfpIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gtc360_saved_rfps') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [savedRfpItemsMap, setSavedRfpItemsMap] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gtc360_saved_rfp_items') || '{}');
+    } catch {
+      return {};
     }
   });
 
@@ -241,19 +500,28 @@ export default function DashboardPage({
         setSavedGrantIds([]);
       }
     };
+    const handleSavedRfpsChange = () => {
+      try {
+        setSavedRfpIds(JSON.parse(localStorage.getItem('gtc360_saved_rfps') || '[]'));
+        setSavedRfpItemsMap(JSON.parse(localStorage.getItem('gtc360_saved_rfp_items') || '{}'));
+      } catch {
+        setSavedRfpIds([]);
+        setSavedRfpItemsMap({});
+      }
+    };
     window.addEventListener('gtc360_saved_change', handleSavedChange);
-    return () => window.removeEventListener('gtc360_saved_change', handleSavedChange);
+    window.addEventListener('gtc360_saved_rfps_change', handleSavedRfpsChange);
+    return () => {
+      window.removeEventListener('gtc360_saved_change', handleSavedChange);
+      window.removeEventListener('gtc360_saved_rfps_change', handleSavedRfpsChange);
+    };
   }, []);
 
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (!e.target.closest('.gtc-filter-pill-container')) {
-        setIsCategoryOpen(false);
-        setIsEligibilityOpen(false);
-        setIsAgencyOpen(false);
-        setIsStatusOpen(false);
-        setIsAwardOpen(false);
+        setOpenDropdown('');
       }
     };
     document.addEventListener('click', handleClickOutside);
@@ -263,6 +531,10 @@ export default function DashboardPage({
   // Synchronize URL whenever active filters change
   const updateUrlParams = (newFilters) => {
     const params = new URLSearchParams();
+    const viewVal = newFilters.view !== undefined ? newFilters.view : opportunityView;
+    if (viewVal === 'rfps' || viewVal === 'combined') {
+      params.set('view', viewVal);
+    }
     if (newFilters.keyword) {
       params.set('grant_keyword', newFilters.keyword);
       params.set('search', newFilters.keyword);
@@ -272,10 +544,37 @@ export default function DashboardPage({
     if (newFilters.agency) params.set('grant_agency', newFilters.agency);
     if (newFilters.status) params.set('grant_status', newFilters.status);
     if (newFilters.award) params.set('grant_award', newFilters.award);
+    const rfpInd = newFilters.rfpIndustry !== undefined ? newFilters.rfpIndustry : selectedRfpIndustry;
+    const rfpAgT = newFilters.rfpAgencyType !== undefined ? newFilters.rfpAgencyType : selectedRfpAgencyType;
+    const rfpSt = newFilters.rfpState !== undefined ? newFilters.rfpState : selectedRfpState;
+    const rfpStat = newFilters.rfpStatus !== undefined ? newFilters.rfpStatus : selectedRfpStatus;
+    const rfpSrc = newFilters.rfpSource !== undefined ? newFilters.rfpSource : selectedRfpSource;
+    if (rfpInd) params.set('rfp_industry', rfpInd);
+    if (rfpAgT) params.set('rfp_agency_type', rfpAgT);
+    if (rfpSt) params.set('rfp_state', rfpSt);
+    if (rfpStat) params.set('rfp_status', rfpStat);
+    if (rfpSrc) params.set('rfp_source', rfpSrc);
     if (newFilters.sort && newFilters.sort !== 'posted-desc') params.set('grant_sort', newFilters.sort);
     if (newFilters.page && newFilters.page > 1) params.set('grant_page', newFilters.page.toString());
 
     setSearchParams(params, { replace: true });
+  };
+
+  const handleOpportunityViewChange = (nextView) => {
+    setOpportunityView(nextView);
+    setOpenDropdown('');
+    if (setCurrentPage) setCurrentPage(1);
+    updateUrlParams({
+      view: nextView,
+      keyword: activeKeyword,
+      category: selectedCategory,
+      eligibility: selectedEligibility,
+      agency: selectedAgency,
+      status: selectedStatus,
+      award: selectedAward,
+      sort: selectedSort,
+      page: 1,
+    });
   };
 
   const handleSearchSubmit = (e) => {
@@ -403,6 +702,21 @@ export default function DashboardPage({
         sort: selectedSort,
         page: 1,
       });
+    } else if (filterKey === 'rfpIndustry') {
+      setSelectedRfpIndustry('');
+      updateUrlParams({ keyword: activeKeyword, rfpIndustry: '', sort: selectedSort, page: 1 });
+    } else if (filterKey === 'rfpAgencyType') {
+      setSelectedRfpAgencyType('');
+      updateUrlParams({ keyword: activeKeyword, rfpAgencyType: '', sort: selectedSort, page: 1 });
+    } else if (filterKey === 'rfpState') {
+      setSelectedRfpState('');
+      updateUrlParams({ keyword: activeKeyword, rfpState: '', sort: selectedSort, page: 1 });
+    } else if (filterKey === 'rfpStatus') {
+      setSelectedRfpStatus('');
+      updateUrlParams({ keyword: activeKeyword, rfpStatus: '', sort: selectedSort, page: 1 });
+    } else if (filterKey === 'rfpSource') {
+      setSelectedRfpSource('');
+      updateUrlParams({ keyword: activeKeyword, rfpSource: '', sort: selectedSort, page: 1 });
     }
   };
 
@@ -414,6 +728,11 @@ export default function DashboardPage({
     setSelectedAgency('');
     setSelectedStatus('');
     setSelectedAward('');
+    setSelectedRfpIndustry('');
+    setSelectedRfpAgencyType('');
+    setSelectedRfpState('');
+    setSelectedRfpStatus('');
+    setSelectedRfpSource('');
     setSelectedSort('posted-desc');
     setCustomAIFocus('');
     if (setCurrentPage) setCurrentPage(1);
@@ -424,6 +743,11 @@ export default function DashboardPage({
       agency: '',
       status: '',
       award: '',
+      rfpIndustry: '',
+      rfpAgencyType: '',
+      rfpState: '',
+      rfpStatus: '',
+      rfpSource: '',
       sort: 'posted-desc',
       page: 1,
     });
@@ -489,6 +813,71 @@ export default function DashboardPage({
     const startIndex = ((currentPage || 1) - 1) * pageSize;
     return processedGrants.slice(startIndex, startIndex + pageSize);
   }, [processedGrants, currentPage, pageSize]);
+
+  // RFP mode derived lists & counts (mirroring Grants tabs, filters, and quotas)
+  const rfpRecommendedList = useMemo(() => {
+    return rfpAiMatches.filter((r) => typeof r.score === 'number' && r.score >= 35);
+  }, [rfpAiMatches]);
+  const rfpRecommendedCount = rfpRecommendedList.length;
+
+  const processedLocalRfps = useMemo(() => {
+    if (opportunityView !== 'rfps') return [];
+    const hasSearchQuota = canPerformSearch(user);
+    const safeKeyword = hasSearchQuota ? (customAIFocus.trim() ? `${activeKeyword} ${customAIFocus}`.trim() : activeKeyword) : '';
+    const safeInd = hasSearchQuota ? selectedRfpIndustry : '';
+    const safeAgT = hasSearchQuota ? selectedRfpAgencyType : '';
+    const safeSt = hasSearchQuota ? selectedRfpState : '';
+    const safeStatus = hasSearchQuota ? selectedRfpStatus : '';
+    const safeSrc = hasSearchQuota ? selectedRfpSource : '';
+
+    let sourceItems = [];
+    if (activeTab === 'saved') {
+      sourceItems = savedRfpIds.map((id) => savedRfpItemsMap[id]).filter(Boolean);
+    } else if (activeTab === 'recommended' || customAIFocus.trim()) {
+      sourceItems = activeTab === 'recommended' ? rfpRecommendedList : rfpAiMatches;
+    } else {
+      return [];
+    }
+
+    const effectiveSort = (activeTab === 'recommended' || customAIFocus.trim()) && selectedSort === 'posted-desc'
+      ? 'match-desc'
+      : selectedSort;
+
+    return filterAndScoreRfpItems(sourceItems, {
+      keyword: safeKeyword,
+      industry: safeInd,
+      agencyType: safeAgT,
+      state: safeSt,
+      status: safeStatus,
+      source: safeSrc,
+      sort: effectiveSort,
+    });
+  }, [
+    opportunityView,
+    activeTab,
+    customAIFocus,
+    activeKeyword,
+    selectedRfpIndustry,
+    selectedRfpAgencyType,
+    selectedRfpState,
+    selectedRfpStatus,
+    selectedRfpSource,
+    selectedSort,
+    savedRfpIds,
+    savedRfpItemsMap,
+    rfpRecommendedList,
+    rfpAiMatches,
+    user,
+  ]);
+
+  const usingLocalRfpDataset = opportunityView === 'rfps' && (activeTab !== 'all' || Boolean(customAIFocus.trim()));
+  const rfpDisplayTotal = usingLocalRfpDataset ? processedLocalRfps.length : featuredRfpsTotal;
+  const rfpCardsToRender = useMemo(() => {
+    if (opportunityView !== 'rfps') return [];
+    if (!usingLocalRfpDataset) return featuredRfps;
+    const startIndex = ((currentPage || 1) - 1) * pageSize;
+    return processedLocalRfps.slice(startIndex, startIndex + pageSize);
+  }, [opportunityView, usingLocalRfpDataset, featuredRfps, processedLocalRfps, currentPage, pageSize]);
 
   const isCombinedViewLimited = opportunityView === 'combined'
     && Number.isFinite(permissions.maxVisibleResults);
@@ -574,14 +963,15 @@ export default function DashboardPage({
   const activeAgencyObj = agenciesList.find((a) => a.value === selectedAgency);
   const activeStatusObj = statusesList.find((s) => s.value === selectedStatus);
   const activeAwardObj = awardsList.find((w) => w.value === selectedAward);
+  const activeRfpStateObj = US_STATES_LOOKUP.find((s) => s.code === selectedRfpState);
+  const activeRfpStatusObj = rfpStatusesList.find((s) => s.value === selectedRfpStatus);
+  const activeRfpSourceObj = rfpSourcesList.find((s) => s.value === selectedRfpSource);
 
   const hasAnyFilter = Boolean(
     activeKeyword ||
-    selectedCategory ||
-    selectedEligibility ||
-    selectedAgency ||
-    selectedStatus ||
-    selectedAward ||
+    (opportunityView === 'rfps'
+      ? (selectedRfpIndustry || selectedRfpAgencyType || selectedRfpState || selectedRfpStatus || selectedRfpSource)
+      : (selectedCategory || selectedEligibility || selectedAgency || selectedStatus || selectedAward)) ||
     customAIFocus
   );
 
@@ -625,12 +1015,16 @@ export default function DashboardPage({
             >
               {opportunityView === 'combined'
                 ? 'Search grants and government bid opportunities'
-                : 'Search every public grant opportunity in the database'}
+                : opportunityView === 'rfps'
+                  ? 'Search every public RFP & government bid in the database'
+                  : 'Search every public grant opportunity in the database'}
             </h1>
             <p style={{ fontSize: '15px', color: 'rgba(255, 255, 255, 0.68)', maxWidth: '780px', lineHeight: '1.5' }}>
               {opportunityView === 'combined'
                 ? 'Explore public grants alongside state, local, education, and federal RFPs.'
-                : 'Filter by agency, eligibility, and program category across major public programs down to the solicitations you are positioned to win.'}
+                : opportunityView === 'rfps'
+                  ? 'Filter by industry, agency level, state, and solicitation status across active state, local, education, and federal procurements.'
+                  : 'Filter by agency, eligibility, and program category across major public programs down to the solicitations you are positioned to win.'}
             </p>
           </div>
 
@@ -657,7 +1051,9 @@ export default function DashboardPage({
               onChange={(e) => setKeywordInput(e.target.value)}
               placeholder={opportunityView === 'combined'
                 ? 'Search grants, government bids, agencies, and topics...'
-                : 'e.g., community garden, clean energy, AI research, youth development, STEM education...'}
+                : opportunityView === 'rfps'
+                  ? 'e.g., cybersecurity, IT modernization, construction, paving, janitorial services...'
+                  : 'e.g., community garden, clean energy, AI research, youth development, STEM education...'}
               style={{
                 flex: 1,
                 background: 'transparent',
@@ -719,12 +1115,176 @@ export default function DashboardPage({
               onMouseOver={(e) => (e.currentTarget.style.background = 'var(--brass-fill)')}
               onMouseOut={(e) => (e.currentTarget.style.background = 'var(--brass)')}
             >
-              {opportunityView === 'combined' ? 'Find Opportunities' : 'Find Grants'}
+              {opportunityView === 'combined'
+                ? 'Find Opportunities'
+                : opportunityView === 'rfps'
+                  ? 'Find RFPs'
+                  : 'Find Grants'}
             </button>
           </form>
 
-          {/* Dropdown Filter Pills (Exact same 4 filters as Homepage Hero) */}
+          {/* Dropdown Filter Pills (Matched across Grants & RFPs) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {opportunityView === 'rfps' ? (
+              <>
+                <HeroFilterDropdown
+                  isOpen={openDropdown === 'rfpIndustry'}
+                  onToggle={() => setOpenDropdown(openDropdown === 'rfpIndustry' ? '' : 'rfpIndustry')}
+                  selectedValue={selectedRfpIndustry}
+                  displayLabel={selectedRfpIndustry}
+                  defaultLabel="All industries"
+                  icon={Tag}
+                  minWidth="260px"
+                  options={rfpIndustriesList}
+                  onClear={() => handleClearFilter('rfpIndustry')}
+                  onSelect={(opt) => {
+                    if (!canPerformSearch(user)) {
+                      setOpenDropdown('');
+                      if (!isUserAuthenticated) {
+                        setGuestModalReason('limit_reached');
+                        setGuestModalGrantTitle('Industry Filter Search');
+                        setIsGuestModalOpen(true);
+                      } else if (currentPlanId === 'explorer') {
+                        setPaymentModalTargetTier('Advanced Tier');
+                        setPaymentModalFeature('Monthly Search Limit (10 Searches / Month)');
+                        setIsPaymentModalOpen(true);
+                      }
+                      return;
+                    }
+                    setSelectedRfpIndustry(opt.value);
+                    setOpenDropdown('');
+                    if (setCurrentPage) setCurrentPage(1);
+                    updateUrlParams({ keyword: activeKeyword, rfpIndustry: opt.value, sort: selectedSort, page: 1 });
+                    if (opt.value) {
+                      recordSearch(opt.label, 0, user).then((updated) => {
+                        if (updated && !isUserAuthenticated) {
+                          setGuestQuota(updated);
+                          if (updated.isLimitReached) {
+                            setGuestModalReason('limit_reached');
+                            setIsGuestModalOpen(true);
+                          }
+                        } else if (updated && isUserAuthenticated && currentPlanId === 'explorer') {
+                          setFreeMonthlyQuota(getFreeMonthlySearchQuota());
+                          if (updated.isLimitReached) {
+                            setPaymentModalTargetTier('Advanced Tier');
+                            setPaymentModalFeature('Monthly Search Limit (10 Searches / Month)');
+                            setIsPaymentModalOpen(true);
+                          }
+                        }
+                      });
+                    }
+                  }}
+                />
+
+                <HeroFilterDropdown
+                  isOpen={openDropdown === 'rfpAgencyType'}
+                  onToggle={() => setOpenDropdown(openDropdown === 'rfpAgencyType' ? '' : 'rfpAgencyType')}
+                  selectedValue={selectedRfpAgencyType}
+                  displayLabel={selectedRfpAgencyType}
+                  defaultLabel="All agency levels"
+                  icon={Building2}
+                  minWidth="220px"
+                  options={rfpAgencyTypesList}
+                  isLockedForGuest={!isUserAuthenticated}
+                  lockSubtitle="Unlock agency level filters"
+                  onGuestUnlock={() => {
+                    setOpenDropdown('');
+                    setGuestModalReason('locked_filter');
+                    setGuestModalGrantTitle('Agency Level Filters');
+                    setIsGuestModalOpen(true);
+                  }}
+                  onClear={() => handleClearFilter('rfpAgencyType')}
+                  onSelect={(opt) => {
+                    setSelectedRfpAgencyType(opt.value);
+                    setOpenDropdown('');
+                    if (setCurrentPage) setCurrentPage(1);
+                    updateUrlParams({ keyword: activeKeyword, rfpAgencyType: opt.value, sort: selectedSort, page: 1 });
+                  }}
+                />
+
+                <HeroFilterDropdown
+                  isOpen={openDropdown === 'rfpState'}
+                  onToggle={() => setOpenDropdown(openDropdown === 'rfpState' ? '' : 'rfpState')}
+                  selectedValue={selectedRfpState}
+                  displayLabel={activeRfpStateObj?.name || selectedRfpState}
+                  defaultLabel="All states"
+                  icon={MapPin}
+                  minWidth="220px"
+                  options={[
+                    { label: 'All states', value: '' },
+                    ...US_STATES_LOOKUP.map((st) => ({ label: st.name, value: st.code })),
+                  ]}
+                  isLockedForGuest={!isUserAuthenticated}
+                  lockSubtitle="Unlock state jurisdiction filters"
+                  onGuestUnlock={() => {
+                    setOpenDropdown('');
+                    setGuestModalReason('locked_filter');
+                    setGuestModalGrantTitle('State Filters');
+                    setIsGuestModalOpen(true);
+                  }}
+                  onClear={() => handleClearFilter('rfpState')}
+                  onSelect={(opt) => {
+                    setSelectedRfpState(opt.value);
+                    setOpenDropdown('');
+                    if (setCurrentPage) setCurrentPage(1);
+                    updateUrlParams({ keyword: activeKeyword, rfpState: opt.value, sort: selectedSort, page: 1 });
+                  }}
+                />
+
+                <HeroFilterDropdown
+                  isOpen={openDropdown === 'rfpStatus'}
+                  onToggle={() => setOpenDropdown(openDropdown === 'rfpStatus' ? '' : 'rfpStatus')}
+                  selectedValue={selectedRfpStatus}
+                  displayLabel={activeRfpStatusObj?.label}
+                  defaultLabel="All statuses"
+                  icon={Clock}
+                  minWidth="190px"
+                  options={rfpStatusesList}
+                  isLockedForGuest={!isUserAuthenticated}
+                  lockSubtitle="Unlock all status filters"
+                  onGuestUnlock={() => {
+                    setOpenDropdown('');
+                    setGuestModalReason('locked_filter');
+                    setGuestModalGrantTitle('Status Filters');
+                    setIsGuestModalOpen(true);
+                  }}
+                  onClear={() => handleClearFilter('rfpStatus')}
+                  onSelect={(opt) => {
+                    setSelectedRfpStatus(opt.value);
+                    setOpenDropdown('');
+                    if (setCurrentPage) setCurrentPage(1);
+                    updateUrlParams({ keyword: activeKeyword, rfpStatus: opt.value, sort: selectedSort, page: 1 });
+                  }}
+                />
+
+                <HeroFilterDropdown
+                  isOpen={openDropdown === 'rfpSource'}
+                  onToggle={() => setOpenDropdown(openDropdown === 'rfpSource' ? '' : 'rfpSource')}
+                  selectedValue={selectedRfpSource}
+                  displayLabel={activeRfpSourceObj?.label}
+                  defaultLabel="All sources"
+                  icon={Landmark}
+                  minWidth="180px"
+                  options={rfpSourcesList}
+                  isLockedForGuest={!isUserAuthenticated}
+                  lockSubtitle="Unlock source filters"
+                  onGuestUnlock={() => {
+                    setOpenDropdown('');
+                    setGuestModalReason('locked_filter');
+                    setGuestModalGrantTitle('Source Filters');
+                    setIsGuestModalOpen(true);
+                  }}
+                  onClear={() => handleClearFilter('rfpSource')}
+                  onSelect={(opt) => {
+                    setSelectedRfpSource(opt.value);
+                    setOpenDropdown('');
+                    if (setCurrentPage) setCurrentPage(1);
+                    updateUrlParams({ keyword: activeKeyword, rfpSource: opt.value, sort: selectedSort, page: 1 });
+                  }}
+                />
+              </>
+            ) : (
+              <>
             {/* 1. Category Pill */}
             <div className="gtc-filter-pill-container" style={{ position: 'relative' }}>
               <button
@@ -1489,6 +2049,8 @@ export default function DashboardPage({
               <Sparkles size={12} style={{ color: '#34D399' }} />
               <span>{customAIFocus ? `Focus: ${customAIFocus}` : 'AI Focus Match'}</span>
             </button>
+              </>
+            )}
           </div>
 
           {/* Expandable Real-time AI Focus Input Bar */}
@@ -1520,7 +2082,137 @@ export default function DashboardPage({
                   fontSize: '13.5px',
                 }}
               />
-              {customAIFocus && (
+              {opportunityView === 'rfps' && selectedRfpIndustry && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Industry: <b>{selectedRfpIndustry}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpIndustry')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpAgencyType && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Agency Level: <b>{selectedRfpAgencyType}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpAgencyType')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpState && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>State: <b>{activeRfpStateObj?.name || selectedRfpState}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpState')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpStatus && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Status: <b>{activeRfpStatusObj?.label || selectedRfpStatus}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpStatus')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpSource && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Source: <b>{activeRfpSourceObj?.label || selectedRfpSource}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpSource')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {customAIFocus && (
                 <button
                   type="button"
                   onClick={() => setCustomAIFocus('')}
@@ -1552,7 +2244,7 @@ export default function DashboardPage({
               type="button"
               className={opportunityView === 'grants' ? 'is-active' : ''}
               aria-pressed={opportunityView === 'grants'}
-              onClick={() => setOpportunityView('grants')}
+              onClick={() => handleOpportunityViewChange('grants')}
             >
               <Landmark size={14} /> Grants
             </button>
@@ -1560,11 +2252,16 @@ export default function DashboardPage({
               type="button"
               className={opportunityView === 'combined' ? 'is-active' : ''}
               aria-pressed={opportunityView === 'combined'}
-              onClick={() => setOpportunityView('combined')}
+              onClick={() => handleOpportunityViewChange('combined')}
             >
               <LayoutGrid size={14} /> Grants + RFPs
             </button>
-            <button type="button" onClick={() => navigate('/rfps')}>
+            <button
+              type="button"
+              className={opportunityView === 'rfps' ? 'is-active' : ''}
+              aria-pressed={opportunityView === 'rfps'}
+              onClick={() => handleOpportunityViewChange('rfps')}
+            >
               <FileSearch size={14} /> RFPs
             </button>
           </div>
@@ -1749,7 +2446,7 @@ export default function DashboardPage({
                 boxShadow: activeTab === 'all' ? '0 2px 6px rgba(20, 45, 76, 0.15)' : 'none',
               }}
             >
-              All Solicitations ({matches.length.toLocaleString()})
+              All Solicitations ({(opportunityView === 'rfps' ? featuredRfpsTotal : matches.length).toLocaleString()})
             </button>
 
             <button
@@ -1781,7 +2478,7 @@ export default function DashboardPage({
               }}
             >
               <Sparkles size={13} color={activeTab === 'recommended' ? '#059669' : '#10B981'} />
-              <span>AI Recommended ({recommendedCount.toLocaleString()})</span>
+              <span>AI Recommended ({(opportunityView === 'rfps' ? rfpRecommendedCount : recommendedCount).toLocaleString()})</span>
             </button>
 
             <button
@@ -1789,7 +2486,7 @@ export default function DashboardPage({
               onClick={() => {
                 if (!isUserAuthenticated) {
                   setGuestModalReason('locked_feature');
-                  setGuestModalGrantTitle('Saved Grant Pipeline');
+                  setGuestModalGrantTitle(opportunityView === 'rfps' ? 'Saved RFP Pipeline' : 'Saved Grant Pipeline');
                   setIsGuestModalOpen(true);
                   return;
                 }
@@ -1813,7 +2510,7 @@ export default function DashboardPage({
               }}
             >
               <Bookmark size={13} color={activeTab === 'saved' ? 'var(--brass-text)' : '#64748B'} />
-              <span>Saved ({savedGrantIds.length})</span>
+              <span>Saved ({opportunityView === 'rfps' ? savedRfpIds.length : savedGrantIds.length})</span>
             </button>
           </div>
 
@@ -2080,6 +2777,136 @@ export default function DashboardPage({
               </span>
             )}
 
+            {opportunityView === 'rfps' && selectedRfpIndustry && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Industry: <b>{selectedRfpIndustry}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpIndustry')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpAgencyType && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Agency Level: <b>{selectedRfpAgencyType}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpAgencyType')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpState && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>State: <b>{activeRfpStateObj?.name || selectedRfpState}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpState')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpStatus && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Status: <b>{activeRfpStatusObj?.label || selectedRfpStatus}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpStatus')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {opportunityView === 'rfps' && selectedRfpSource && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--line-brass)',
+                  color: 'var(--brass-text)',
+                  borderRadius: '9999px',
+                  padding: '3px 10px',
+                  fontSize: '12px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                }}
+              >
+                <span>Source: <b>{activeRfpSourceObj?.label || selectedRfpSource}</b></span>
+                <button
+                  type="button"
+                  onClick={() => handleClearFilter('rfpSource')}
+                  style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', display: 'grid' }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
             {customAIFocus && (
               <span
                 style={{
@@ -2131,6 +2958,10 @@ export default function DashboardPage({
               <strong style={{ color: 'var(--navy)' }}>{combinedUnlockedCount.toLocaleString()}</strong> of{' '}
               {(grantCardsToDisplay.length + rfpCardsToDisplay.length).toLocaleString()} combined opportunities unlocked
             </>
+          ) : opportunityView === 'rfps' ? (
+            <>
+              Showing <strong style={{ color: 'var(--navy)' }}>{rfpDisplayTotal.toLocaleString()}</strong> {activeTab === 'recommended' ? 'AI-recommended' : 'verified'} RFP solicitations
+            </>
           ) : (
             <>
               Showing <strong style={{ color: 'var(--navy)' }}>{processedGrants.length.toLocaleString()}</strong> {activeTab === 'recommended' ? 'AI-recommended' : 'verified'} opportunities
@@ -2140,7 +2971,7 @@ export default function DashboardPage({
         </div>
 
         {/* Loading State with View-Matched Compact Skeletons */}
-        {loading ? (
+        {(opportunityView === 'rfps' ? (usingLocalRfpDataset ? rfpAiLoading : featuredRfpsLoading) : loading) ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div
               style={{
@@ -2174,7 +3005,43 @@ export default function DashboardPage({
               ))}
             </div>
           </div>
-        ) : grantCardsToDisplay.length > 0 ? (
+        ) : (opportunityView === 'rfps' && !usingLocalRfpDataset && featuredRfpsError) ? (
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '50px 20px',
+              background: '#FFFFFF',
+              borderRadius: '14px',
+              border: '1px solid #FCA5A5',
+              boxShadow: '0 4px 18px rgba(15, 23, 42, 0.04)',
+              marginTop: '10px',
+            }}
+          >
+            <AlertCircle size={40} style={{ color: '#DC2626', margin: '0 auto 14px' }} />
+            <h3 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
+              Unable to load RFP solicitations
+            </h3>
+            <p style={{ fontSize: '14px', color: '#64748B', maxWidth: '460px', margin: '0 auto 18px', lineHeight: '1.5' }}>
+              {featuredRfpsError}
+            </p>
+            <button
+              type="button"
+              onClick={() => setRfpRetryTick((t) => t + 1)}
+              style={{
+                background: 'var(--brass)',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: '9999px',
+                padding: '10px 22px',
+                fontSize: '13.5px',
+                fontWeight: '600',
+                cursor: 'pointer',
+              }}
+            >
+              Retry RFPs
+            </button>
+          </div>
+        ) : (opportunityView === 'rfps' ? rfpCardsToRender : grantCardsToDisplay).length > 0 ? (
           /* Cards Display (List or Grid) */
           <div>
             <div
@@ -2185,7 +3052,7 @@ export default function DashboardPage({
                 gap: viewMode === 'grid' ? '18px' : '10px',
               }}
             >
-              {grantCardsToDisplay.map((grant, index) => {
+              {(opportunityView === 'rfps' ? rfpCardsToRender : grantCardsToDisplay).map((grant, index) => {
                 const isCompared = comparedGrants.some((g) => g.grant_id === grant.grant_id);
                 const isGuest = !isUserAuthenticated;
                 const maxVisible = permissions.maxVisibleResults; // 3 for visitor, 5 for explorer, Infinity for advanced/pro
@@ -2201,7 +3068,7 @@ export default function DashboardPage({
                     isCompared={isCompared}
                     onToggleCompare={() => handleToggleCompare(grant)}
                     hasActiveCriteria={hasSavedPreferences}
-                    activeFocus={customAIFocus || activeKeyword || activeCategoryObj?.label || ''}
+                    activeFocus={customAIFocus || activeKeyword || (opportunityView === 'rfps' ? selectedRfpIndustry : activeCategoryObj?.label) || ''}
                     showAIMatch={activeTab === 'recommended' || Boolean(customAIFocus)}
                     isGuest={isGuest}
                     isBlurred={isBlurred}
@@ -2235,7 +3102,7 @@ export default function DashboardPage({
             {opportunityView !== 'combined' && (
               <Pagination
                 currentPage={currentPage || 1}
-                totalItems={processedGrants.length}
+                totalItems={opportunityView === 'rfps' ? rfpDisplayTotal : processedGrants.length}
                 pageSize={pageSize}
                 onPageChange={handlePageChange}
                 onPageSizeChange={setPageSize}
@@ -2259,7 +3126,7 @@ export default function DashboardPage({
               <>
                 <Sparkles size={42} style={{ color: 'var(--brass)', margin: '0 auto 16px' }} />
                 <h3 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--navy)', marginBottom: '8px' }}>
-                  Activate AI Grant Recommendations
+                  {opportunityView === 'rfps' ? 'Activate AI RFP Recommendations' : 'Activate AI Grant Recommendations'}
                 </h3>
                 <p style={{ fontSize: '14px', color: '#64748B', maxWidth: '480px', margin: '0 auto 20px', lineHeight: '1.5' }}>
                   Configure your Funding Profile with your organization&apos;s focus disciplines and preferred funding agencies to receive personalized AI recommendations.
@@ -2292,7 +3159,7 @@ export default function DashboardPage({
                   No solicitations match your active filters
                 </h3>
                 <p style={{ fontSize: '14px', color: '#64748B', maxWidth: '460px', margin: '0 auto 20px', lineHeight: '1.5' }}>
-                  Try clearing your search query or broadening category, eligibility, or agency filters to expand your search scope.
+                  Try clearing your search query or broadening your active filters to expand your search scope.
                 </p>
                 <button
                   type="button"
@@ -2325,9 +3192,14 @@ export default function DashboardPage({
               <div>
                 <h2>RFPs &amp; Government Bids</h2>
               </div>
-              <a className="grant-rfp-browse-link" href={getPublicRfpUrl()}>
+              <button
+                type="button"
+                className="grant-rfp-browse-link"
+                onClick={() => handleOpportunityViewChange('rfps')}
+                style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
+              >
                 Browse all RFPs <ArrowUpRight size={15} />
-              </a>
+              </button>
             </div>
 
             {featuredRfpsError && (
@@ -2340,69 +3212,51 @@ export default function DashboardPage({
               <div className="rfp-message">No RFPs match this search. Try another keyword or browse all RFPs.</div>
             )}
             {!featuredRfpsError && !featuredRfpsLoading && rfpCardsToDisplay.length > 0 && (
-              <div className="rfp-card-list">
+              <div
+                style={{
+                  display: viewMode === 'grid' ? 'grid' : 'flex',
+                  flexDirection: 'column',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 360px), 1fr))',
+                  gap: viewMode === 'grid' ? '18px' : '10px',
+                }}
+              >
                 {rfpCardsToDisplay.map((rfp, index) => {
                   const isBlurred = isCombinedViewLimited && index >= combinedDisplayCounts.rfpCount;
+                  const isCompared = comparedGrants.some((g) => g.grant_id === rfp.grant_id);
                   return (
-                    <div className={`grant-rfp-card-wrap${isBlurred ? ' is-locked' : ''}`} key={rfp.rfpId}>
-                      <a
-                        className="rfp-list-card"
-                        href={getPublicRfpUrl(rfp.slug)}
-                        tabIndex={isBlurred ? -1 : undefined}
-                        aria-hidden={isBlurred ? 'true' : undefined}
-                      >
-                        <div className="rfp-list-card-main">
-                          <div className="rfp-badge-row">
-                            <span className={`rfp-status-badge ${rfp.status === 'closed' ? 'is-closed' : 'is-open'}`}>
-                              {rfp.status === 'closed' ? 'Closed' : 'Open'}
-                            </span>
-                            <span className="rfp-source-badge">{rfp.source === 'sam.gov' ? 'SAM.gov' : 'GovSpend'}</span>
-                            {rfp.industryCategory && <span className="rfp-category-badge">{rfp.industryCategory}</span>}
-                          </div>
-                          <h3>{rfp.title}</h3>
-                          <p className="rfp-list-agency">{rfp.agency || rfp.department || 'Public agency'}</p>
-                          <div className="rfp-list-meta">
-                            <span><FileSearch size={14} /> {rfp.solicitationNumber || 'Solicitation number not listed'}</span>
-                            <span><MapPin size={14} /> {rfp.state || rfp.stateCode || 'Location not listed'}</span>
-                            <span><Building2 size={14} /> {rfp.agencyType || 'Agency level not listed'}</span>
-                          </div>
-                        </div>
-                        <div className="rfp-deadline">
-                          <span><Clock size={15} /> Due date</span>
-                          <strong>{formatRfpDeadline(rfp.dueDate)}</strong>
-                          <span className="rfp-card-link">View on GTC360 <ArrowUpRight size={14} /></span>
-                        </div>
-                      </a>
-                      {isBlurred && (
-                        <div
-                          className="grant-rfp-locked-overlay"
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            if (!isUserAuthenticated) {
-                              setGuestModalReason('blurred_result');
-                              setGuestModalGrantTitle(rfp.title || 'Government RFP');
-                              setIsGuestModalOpen(true);
-                            } else {
-                              setPaymentModalTargetTier('Advanced Tier');
-                              setPaymentModalFeature('Full Results Visibility Across All Solicitations');
-                              setIsPaymentModalOpen(true);
-                            }
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              event.currentTarget.click();
-                            }
-                          }}
-                        >
-                          <span className="grant-rfp-locked-label">
-                            <Lock size={14} />
-                            Result locked for visitors · Click to unlock with free account
-                          </span>
-                        </div>
-                      )}
-                    </div>
+                    <GrantMatchCard
+                      key={rfp.grant_id}
+                      grant={rfp}
+                      viewMode={viewMode}
+                      isCompared={isCompared}
+                      onToggleCompare={() => handleToggleCompare(rfp)}
+                      hasActiveCriteria={hasSavedPreferences}
+                      activeFocus={customAIFocus || activeKeyword || ''}
+                      showAIMatch={activeTab === 'recommended' || Boolean(customAIFocus)}
+                      isGuest={!isUserAuthenticated}
+                      isBlurred={isBlurred}
+                      maxSavedAllowed={permissions.maxSavedGrants}
+                      onPlanLimitReached={(info) => {
+                        setPaymentModalTargetTier(info?.targetPlan || 'Advanced Tier');
+                        setPaymentModalFeature(info?.feature || 'Saved Pipeline Limit');
+                        setIsPaymentModalOpen(true);
+                      }}
+                      onGuestPrompt={(reason, title) => {
+                        if (!isUserAuthenticated) {
+                          setGuestModalReason(reason || 'blurred_result');
+                          setGuestModalGrantTitle(title || rfp.title || 'Government RFP');
+                          setIsGuestModalOpen(true);
+                        } else {
+                          setPaymentModalTargetTier('Advanced Tier');
+                          setPaymentModalFeature('Full Results Visibility Across All Solicitations');
+                          setIsPaymentModalOpen(true);
+                        }
+                      }}
+                      onViewGrant={(g) => {
+                        setSelectedDetailGrant(g);
+                        setIsDetailModalOpen(true);
+                      }}
+                    />
                   );
                 })}
               </div>
